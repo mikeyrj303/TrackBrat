@@ -36,8 +36,7 @@
 
     <!-- Minimalist side veins (thin, 3 per side) -->
     <path
-        android:fillColor="#04140C"
-        android:pathAlpha="0.85"
+        android:fillColor="#D904140C"
         android:pathData="M53.9,62L58.5,58.2L59.1,59.1L54.5,62.9Z M53.9,52L59.5,48.4L60.1,49.4L54.5,53Z M53.9,42.5L60,39.5L60.6,40.5L54.5,43.5Z M53.9,62L49.3,58.2L48.7,59.1L53.3,62.9Z M53.9,52L48.3,48.4L47.7,49.4L53.3,53Z M53.9,42.5L47.8,39.5L47.2,40.5L53.3,43.5Z" />
 
     <!-- Glass specular sweep: diagonal soft highlight across the upper-left blade -->
