@@ -1,0 +1,8 @@
+{
+  "name": "TrackBrat",
+  "description": "TrackBrat - a modern, open-source nutrition & hydration tracker for Android: food search, barcode scanning, diary, trends, offline storage, and Health Connect sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

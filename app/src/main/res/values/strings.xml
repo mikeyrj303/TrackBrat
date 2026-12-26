@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">TrackBrat</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_diary">Diary</string>
+    <string name="nav_trends">Trends</string>
+    <string name="nav_foods">Foods</string>
+    <string name="search_hint">Search Open Food Facts or saved foods</string>
+    <string name="scan_barcode_desc">Scan barcode</string>
+    <string name="health_connect_rationale_title">Health Connect Privacy Policy</string>
+    <string name="health_connect_rationale_body">TrackBrat stores your food diary, hydration, protein shakes, supplements, and custom foods locally on your device. When you connect Google Health Connect, TrackBrat reads your workout sessions, active/total calories burned, and body weight to calculate your true daily energy balance and trend charts. TrackBrat writes your logged nutrition, hydration, and weight entries back to Health Connect only when you grant permission. No health data is ever sent to third-party servers, advertisers, or cloud analytics.</string>
+    <string name="action_close">Close</string>
+</resources>

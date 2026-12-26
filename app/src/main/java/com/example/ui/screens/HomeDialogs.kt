@@ -1,0 +1,493 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.data.model.MealType
+import com.example.data.model.SupplementTiming
+import com.example.ui.theme.TrackBratTokens
+
+@Composable
+fun AddWaterDialog(
+    onDismiss: () -> Unit,
+    onAdd: (Int, String) -> Unit
+) {
+    var customMl by remember { mutableStateOf("250") }
+    var drinkLabel by remember { mutableStateOf("Water") }
+    val presets = listOf(150, 250, 350, 500, 750, 1000)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Log Water") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    presets.forEach { ml ->
+                        FilterChip(
+                            selected = customMl == ml.toString(),
+                            onClick = { customMl = ml.toString() },
+                            label = { Text("${ml}ml") }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customMl,
+                    onValueChange = { customMl = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Volume (ml)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = drinkLabel,
+                    onValueChange = { drinkLabel = it },
+                    label = { Text("Label (Water, Electrolytes, Tea)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val ml = customMl.toIntOrNull()?.coerceIn(10, 5000) ?: 250
+                    onAdd(ml, drinkLabel.ifBlank { "Water" })
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TrackBratTokens.colors.ctaBackground,
+                    contentColor = TrackBratTokens.colors.ctaContent
+                ),
+                modifier = Modifier.testTag("confirm_water_button")
+            ) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun AddProteinShakeDialog(
+    defaultProteinG: Float,
+    defaultKcal: Float,
+    defaultLabel: String,
+    onDismiss: () -> Unit,
+    onAdd: (scoops: Float, proteinG: Float, kcal: Float, label: String) -> Unit
+) {
+    var scoops by remember { mutableFloatStateOf(1f) }
+    var protein by remember { mutableStateOf(defaultProteinG.toInt().toString()) }
+    var kcal by remember { mutableStateOf(defaultKcal.toInt().toString()) }
+    var label by remember { mutableStateOf(defaultLabel) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Log Protein Shake") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0.5f, 1f, 1.5f, 2f).forEach { s ->
+                        FilterChip(
+                            selected = scoops == s,
+                            onClick = {
+                                scoops = s
+                                protein = (defaultProteinG * s).toInt().toString()
+                                kcal = (defaultKcal * s).toInt().toString()
+                            },
+                            label = { Text("${if (s % 1f == 0f) s.toInt() else s}x") },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text("Shake name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = protein,
+                        onValueChange = { protein = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Protein (g)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = kcal,
+                        onValueChange = { kcal = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Calories") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val p = protein.toFloatOrNull() ?: defaultProteinG
+                    val k = kcal.toFloatOrNull() ?: defaultKcal
+                    onAdd(scoops, p, k, label.ifBlank { "Whey protein" })
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TrackBratTokens.colors.ctaBackground,
+                    contentColor = TrackBratTokens.colors.ctaContent
+                ),
+                modifier = Modifier.testTag("confirm_shake_button")
+            ) { Text("Log Shake") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun AddSupplementDialog(
+    onDismiss: () -> Unit,
+    onAdd: (name: String, dose: String, timing: String, stock: Int, trackStock: Boolean, colorHex: Long) -> Unit
+) {
+    val palette = listOf(0xFF93AE76L, 0xFFD1926AL, 0xFF6DA8D2L, 0xFFC9A66BL, 0xFFA88C7DL)
+    var name by remember { mutableStateOf("") }
+    var dose by remember { mutableStateOf("1 pill") }
+    var stock by remember { mutableStateOf("30") }
+    var trackStock by remember { mutableStateOf(false) } // Optional stock counter!
+    var timing by remember { mutableStateOf(SupplementTiming.MORNING) }
+    var selectedColor by remember { mutableLongStateOf(palette.first()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New Supplement") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Supplement name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = dose,
+                    onValueChange = { dose = it },
+                    label = { Text("Dose (optional, e.g. 5g, 1 pill, 1000 IU)") },
+                    supportingText = { Text("Vitamins/minerals (e.g. Vit D, C, B12, Magnesium, Zinc, Iron) auto-sync to your daily tracker.") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SupplementTiming.entries.forEach { t ->
+                        FilterChip(
+                            selected = timing == t,
+                            onClick = { timing = t },
+                            label = { Text(t.label) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Track servings left", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Optional inventory counter",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = trackStock, onCheckedChange = { trackStock = it })
+                }
+                if (trackStock) {
+                    OutlinedTextField(
+                        value = stock,
+                        onValueChange = { stock = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Servings in bottle") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    palette.forEach { hex ->
+                        val active = selectedColor == hex
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(hex),
+                            border = if (active) BorderStroke(2.5.dp, Color.White) else null,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clickable { selectedColor = hex }
+                        ) {}
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (name.isNotBlank()) {
+                        onAdd(name, dose, timing.name, stock.toIntOrNull() ?: 30, trackStock, selectedColor)
+                        onDismiss()
+                    }
+                },
+                enabled = name.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TrackBratTokens.colors.ctaBackground,
+                    contentColor = TrackBratTokens.colors.ctaContent
+                )
+            ) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun AddMealPrepBatchDialog(
+    onDismiss: () -> Unit,
+    onAdd: (name: String, totalServings: Int, kcalPerServing: Float, protein: Float, carbs: Float, fat: Float) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var servings by remember { mutableStateOf("4") }
+    var kcal by remember { mutableStateOf("550") }
+    var protein by remember { mutableStateOf("45") }
+    var carbs by remember { mutableStateOf("50") }
+    var fat by remember { mutableStateOf("16") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New Meal Prep Batch") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Batch name (e.g. Chicken & Rice)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = servings,
+                        onValueChange = { servings = it.filter(Char::isDigit) },
+                        label = { Text("Servings") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = kcal,
+                        onValueChange = { kcal = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("kcal / srv") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = protein,
+                        onValueChange = { protein = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Protein g") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = carbs,
+                        onValueChange = { carbs = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Carbs g") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = fat,
+                        onValueChange = { fat = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Fat g") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (name.isNotBlank()) {
+                        onAdd(
+                            name,
+                            servings.toIntOrNull() ?: 4,
+                            kcal.toFloatOrNull() ?: 0f,
+                            protein.toFloatOrNull() ?: 0f,
+                            carbs.toFloatOrNull() ?: 0f,
+                            fat.toFloatOrNull() ?: 0f
+                        )
+                        onDismiss()
+                    }
+                },
+                enabled = name.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TrackBratTokens.colors.ctaBackground,
+                    contentColor = TrackBratTokens.colors.ctaContent
+                )
+            ) { Text("Save Batch") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun SaveMealComboDialog(
+    initialMealType: MealType = MealType.LUNCH,
+    onDismiss: () -> Unit,
+    onSave: (name: String, mealType: MealType) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var mealType by remember { mutableStateOf(initialMealType) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save Meal Plan") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Bundles everything logged in the selected meal slot into a 1-tap offline meal.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Meal name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MealType.entries.forEach { mt ->
+                        FilterChip(
+                            selected = mealType == mt,
+                            onClick = { mealType = mt },
+                            label = { Text(mt.displayName) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (name.isNotBlank()) {
+                        onSave(name, mealType)
+                        onDismiss()
+                    }
+                },
+                enabled = name.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TrackBratTokens.colors.ctaBackground,
+                    contentColor = TrackBratTokens.colors.ctaContent
+                )
+            ) { Text("Save Meal") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun LogWeightDialog(
+    currentWeightKg: Float?,
+    useMetric: Boolean,
+    onDismiss: () -> Unit,
+    onLog: (Float) -> Unit
+) {
+    val initialDisplay = if (currentWeightKg != null) {
+        if (useMetric) "%.1f".format(currentWeightKg) else "%.1f".format(currentWeightKg * 2.20462f)
+    } else ""
+    var input by remember { mutableStateOf(initialDisplay) }
+    val unit = if (useMetric) "kg" else "lb"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Log Bodyweight") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Weight ($unit)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Saved locally, synced to Health Connect, and automatically updates daily calorie & protein targets if enabled in Settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val v = input.toFloatOrNull()
+                    if (v != null && v > 15f) {
+                        val kg = if (useMetric) v else v / 2.20462f
+                        onLog(kg)
+                        onDismiss()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TrackBratTokens.colors.ctaBackground,
+                    contentColor = TrackBratTokens.colors.ctaContent
+                )
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}

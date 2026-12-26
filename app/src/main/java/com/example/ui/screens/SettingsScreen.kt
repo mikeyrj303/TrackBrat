@@ -1,0 +1,510 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.health.HealthConnectAvailability
+import com.example.data.health.HealthConnectStatus
+import com.example.data.model.ActivityLevel
+import com.example.data.model.BiologicalSex
+import com.example.data.model.BodyMetricsCalculator
+import com.example.data.model.FitnessGoal
+import com.example.data.prefs.UserGoals
+import com.example.ui.theme.TrackBratTokens
+
+@Composable
+fun SettingsScreen(
+    goals: UserGoals,
+    hcStatus: HealthConnectStatus,
+    onBack: () -> Unit,
+    onSaveGoals: (UserGoals) -> Unit,
+    onOpenOnboardingCalculator: () -> Unit,
+    onRequestHcPermissions: () -> Unit,
+    onSyncHcNow: () -> Unit,
+    onOpenHcSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onBack)
+    val c = TrackBratTokens.colors
+
+    // Editable body profile fields
+    var sex by remember(goals.sex) { mutableStateOf(BiologicalSex.fromName(goals.sex)) }
+    var age by remember(goals.age) { mutableStateOf(goals.age.toString()) }
+    var heightCm by remember(goals.heightCm) { mutableStateOf(goals.heightCm.toInt().toString()) }
+    var weightKg by remember(goals.weightKg) { mutableStateOf("%.1f".format(goals.weightKg)) }
+    var neckCm by remember(goals.neckCm) { mutableStateOf("%.1f".format(goals.neckCm)) }
+    var waistCm by remember(goals.waistCm) { mutableStateOf("%.1f".format(goals.waistCm)) }
+    var hipCm by remember(goals.hipCm) { mutableStateOf("%.1f".format(goals.hipCm)) }
+    var useManualBf by remember(goals.useManualBodyFat) { mutableStateOf(goals.useManualBodyFat) }
+    var bodyFatPct by remember(goals.bodyFatPct) { mutableStateOf("%.1f".format(goals.bodyFatPct)) }
+    var activity by remember(goals.activityLevel) { mutableStateOf(ActivityLevel.fromName(goals.activityLevel)) }
+    var fitnessGoal by remember(goals.fitnessGoal) { mutableStateOf(FitnessGoal.fromName(goals.fitnessGoal)) }
+    var autoAdjustWeight by remember(goals.autoAdjustDailyFromWeight) { mutableStateOf(goals.autoAdjustDailyFromWeight) }
+
+    // Editable daily target fields
+    var kcal by remember(goals.dailyKcalGoal) { mutableStateOf(goals.dailyKcalGoal.toString()) }
+    var protein by remember(goals.proteinGoalG) { mutableStateOf(goals.proteinGoalG.toString()) }
+    var carbs by remember(goals.carbsGoalG) { mutableStateOf(goals.carbsGoalG.toString()) }
+    var fat by remember(goals.fatGoalG) { mutableStateOf(goals.fatGoalG.toString()) }
+    var water by remember(goals.waterGoalMl) { mutableStateOf(goals.waterGoalMl.toString()) }
+    var sugar by remember(goals.sugarGoalG) { mutableStateOf(goals.sugarGoalG.toString()) }
+    var sodium by remember(goals.sodiumGoalMg) { mutableStateOf(goals.sodiumGoalMg.toString()) }
+    var scoopProtein by remember(goals.defaultScoopProteinG) { mutableStateOf(goals.defaultScoopProteinG.toInt().toString()) }
+    var targetWeight by remember(goals.targetWeightKg) { mutableStateOf("%.1f".format(goals.targetWeightKg)) }
+
+    var includeBurn by remember(goals.includeWorkoutBurnInBudget) { mutableStateOf(goals.includeWorkoutBurnInBudget) }
+    var autoSyncHc by remember(goals.autoSyncHealthConnect) { mutableStateOf(goals.autoSyncHealthConnect) }
+    var darkTheme by remember(goals.darkThemeEnabled) { mutableStateOf(goals.darkThemeEnabled) }
+    var useMetric by remember(goals.useMetricUnits) { mutableStateOf(goals.useMetricUnits) }
+    var showSuppStock by remember(goals.showSupplementStockCounter) { mutableStateOf(goals.showSupplementStockCounter) }
+    var showTopSummary by remember(goals.showTopNutritionSummary) { mutableStateOf(goals.showTopNutritionSummary) }
+    var showWeekStrip by remember(goals.showWeekDayStrip) { mutableStateOf(goals.showWeekDayStrip) }
+    var showQuickSearch by remember(goals.showQuickSearchBar) { mutableStateOf(goals.showQuickSearchBar) }
+    var showCollections by remember(goals.showQuickCollections) { mutableStateOf(goals.showQuickCollections) }
+    var showWaterCard by remember(goals.showWaterCard) { mutableStateOf(goals.showWaterCard) }
+    var showProteinCard by remember(goals.showProteinCard) { mutableStateOf(goals.showProteinCard) }
+    var showSuppsCard by remember(goals.showSupplementsCard) { mutableStateOf(goals.showSupplementsCard) }
+    var showMealPrepCard by remember(goals.showMealPrepCard) { mutableStateOf(goals.showMealPrepCard) }
+    var showMealPlansCard by remember(goals.showMealPlansCard) { mutableStateOf(goals.showMealPlansCard) }
+    var showInDetailCard by remember(goals.showInDetailCards) { mutableStateOf(goals.showInDetailCards) }
+    var showProteinQualityCard by remember(goals.showProteinQualityCard) { mutableStateOf(goals.showProteinQualityCard) }
+    var showVitaminsCard by remember(goals.showVitaminsCard) { mutableStateOf(goals.showVitaminsCard) }
+    var showTrendCharts by remember(goals.showTrendCharts) { mutableStateOf(goals.showTrendCharts) }
+
+    fun applyCalculatedTargets() {
+        val h = heightCm.toFloatOrNull() ?: goals.heightCm
+        val w = weightKg.toFloatOrNull() ?: goals.weightKg
+        val a = age.toIntOrNull() ?: goals.age
+        val bf = if (useManualBf) {
+            bodyFatPct.toFloatOrNull()
+        } else {
+            BodyMetricsCalculator.calculateNavyBodyFatPct(
+                sex, h, neckCm.toFloatOrNull() ?: goals.neckCm, waistCm.toFloatOrNull() ?: goals.waistCm,
+                hipCm.toFloatOrNull() ?: goals.hipCm
+            )
+        }
+        val t = BodyMetricsCalculator.calculateTargets(sex, a, h, w, bf, activity, fitnessGoal)
+        bodyFatPct = "%.1f".format(t.bodyFatPct)
+        kcal = t.targetKcal.toString()
+        protein = t.proteinG.toString()
+        carbs = t.carbsG.toString()
+        fat = t.fatG.toString()
+        water = t.waterMl.toString()
+        sugar = t.sugarLimitG.toString()
+        sodium = t.sodiumLimitMg.toString()
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 44.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Body Profile & Auto-Calculation Card
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, c.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "BODY PROFILE & CALCULATOR",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            IconButton(onClick = onOpenOnboardingCalculator) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Calculate,
+                                    contentDescription = "Open full setup calculator",
+                                    tint = c.protein
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BiologicalSex.entries.forEach { s ->
+                                FilterChip(
+                                    selected = sex == s,
+                                    onClick = { sex = s },
+                                    label = { Text(s.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = c.ctaBackground,
+                                        selectedLabelColor = c.ctaContent
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(age, { age = it.filter(Char::isDigit) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(heightCm, { heightCm = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Height cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(weightKg, { weightKg = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Weight kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                        }
+
+                        ToggleRow(
+                            title = "Enter Body Fat % manually",
+                            subtitle = "Off = US Navy circumference formula",
+                            checked = useManualBf,
+                            onCheckedChange = { useManualBf = it }
+                        )
+
+                        if (useManualBf) {
+                            OutlinedTextField(
+                                value = bodyFatPct,
+                                onValueChange = { bodyFatPct = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                label = { Text("Body Fat (%)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(neckCm, { neckCm = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Neck cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(waistCm, { waistCm = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Waist cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                if (sex == BiologicalSex.FEMALE) {
+                                    OutlinedTextField(hipCm, { hipCm = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Hip cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ActivityLevel.entries.forEach { lvl ->
+                                FilterChip(
+                                    selected = activity == lvl,
+                                    onClick = { activity = lvl },
+                                    label = { Text(lvl.label) }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FitnessGoal.entries.forEach { g ->
+                                FilterChip(
+                                    selected = fitnessGoal == g,
+                                    onClick = { fitnessGoal = g },
+                                    label = { Text(g.label) }
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { applyCalculatedTargets() },
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("recalculate_targets_button")
+                        ) {
+                            Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Recalculate Calories & Protein")
+                        }
+
+                        ToggleRow(
+                            title = "Auto-update daily from weight logs",
+                            subtitle = "Adjusts targets whenever a new weight is logged or synced from Health Connect",
+                            checked = autoAdjustWeight,
+                            onCheckedChange = { autoAdjustWeight = it }
+                        )
+                    }
+                }
+            }
+
+            // Google Health Connect Card
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, if (hcStatus.isConnected) c.emeraldDeep else c.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (hcStatus.isConnected) Icons.Rounded.Verified else Icons.Rounded.HealthAndSafety,
+                                contentDescription = null,
+                                tint = if (hcStatus.isConnected) c.emerald else c.calories,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text("Google Health Connect", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                                val statusText = when {
+                                    hcStatus.availability == HealthConnectAvailability.UNAVAILABLE -> "Not available on this device"
+                                    hcStatus.availability == HealthConnectAvailability.UPDATE_REQUIRED -> "Update required"
+                                    hcStatus.allRequiredGranted -> "Connected — read & write active"
+                                    hcStatus.isConnected -> "Connected (${hcStatus.grantedPermissions.size} permissions)"
+                                    else -> "Ready to connect"
+                                }
+                                Text(statusText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (hcStatus.lastSyncMessage != null) {
+                            Text(hcStatus.lastSyncMessage, style = MaterialTheme.typography.labelSmall, color = c.emerald)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onRequestHcPermissions,
+                                colors = ButtonDefaults.buttonColors(containerColor = c.ctaBackground, contentColor = c.ctaContent),
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.weight(1f).testTag("settings_connect_hc_button")
+                            ) { Text(if (hcStatus.allRequiredGranted) "Permissions" else "Connect HC") }
+                            OutlinedButton(
+                                onClick = onSyncHcNow,
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.weight(1f).testTag("settings_sync_hc_button")
+                            ) {
+                                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Sync Now")
+                            }
+                        }
+                        if (hcStatus.availability != HealthConnectAvailability.AVAILABLE) {
+                            OutlinedButton(onClick = onOpenHcSettings, modifier = Modifier.fillMaxWidth()) {
+                                Text("Open Health Connect Settings")
+                            }
+                        }
+                        ToggleRow("Add workout burn to budget", "Increases daily target by HC active burn", includeBurn) { includeBurn = it }
+                        ToggleRow("Auto-sync logs with Health Connect", "Writes food, water & weight automatically", autoSyncHc) { autoSyncHc = it }
+                    }
+                }
+            }
+
+            // Daily Nutrition Targets & Display Preferences
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, c.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "DAILY TARGETS & PREFERENCES",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(kcal, { kcal = it.filter(Char::isDigit) }, label = { Text("Calories") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(protein, { protein = it.filter(Char::isDigit) }, label = { Text("Protein g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(carbs, { carbs = it.filter(Char::isDigit) }, label = { Text("Carbs g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(fat, { fat = it.filter(Char::isDigit) }, label = { Text("Fat g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(water, { water = it.filter(Char::isDigit) }, label = { Text("Water ml") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(scoopProtein, { scoopProtein = it.filter(Char::isDigit) }, label = { Text("1 scoop P (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(sugar, { sugar = it.filter(Char::isDigit) }, label = { Text("Sugar cap g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(sodium, { sodium = it.filter(Char::isDigit) }, label = { Text("Sodium mg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        }
+                        OutlinedTextField(targetWeight, { targetWeight = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Goal weight (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+
+                        ToggleRow(
+                            title = "Show supplement \"left\" counter",
+                            subtitle = "Optional inventory tracking across all supplements",
+                            checked = showSuppStock,
+                            onCheckedChange = { showSuppStock = it }
+                        )
+                        ToggleRow("Dark matte theme", "GymMane neutral graphite aesthetic", darkTheme) { darkTheme = it }
+                        ToggleRow("Metric units (kg / ml)", "Turn off for pounds (lb)", useMetric) { useMetric = it }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "HOME SCREEN MODULES",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        ToggleRow("Top nutrition summary", "Remaining kcal ring, Eaten/Burned & macro bars", showTopSummary) { showTopSummary = it }
+                        ToggleRow("7-day progress strip", "Daily completion rings above summary", showWeekStrip) { showWeekStrip = it }
+                        ToggleRow("Quick search bar", "\"What did you eat?\" search + custom food button", showQuickSearch) { showQuickSearch = it }
+                        ToggleRow("Favourites & Saved meals", "Top two shortcut collection cards", showCollections) { showCollections = it }
+                        ToggleRow("Water bottle tracker", "3D animated water hydration card", showWaterCard) { showWaterCard = it }
+                        ToggleRow("Protein shaker card", "3D animated protein shaker card", showProteinCard) { showProteinCard = it }
+                        ToggleRow("Supplements tracker", "Daily checklist with optional stock count", showSuppsCard) { showSuppsCard = it }
+                        ToggleRow("Meal prep batches", "Track cooked batches and log servings", showMealPrepCard) { showMealPrepCard = it }
+                        ToggleRow("Meal plans", "One-tap saved meal templates", showMealPlansCard) { showMealPlansCard = it }
+                        ToggleRow("Sugar & Sodium detail", "Mini recessed ring dials", showInDetailCard) { showInDetailCard = it }
+                        ToggleRow("Protein quality card", "9-axis essential amino acid radar graph", showProteinQualityCard) { showProteinQualityCard = it }
+                        ToggleRow("Daily vitamins & minerals", "Personalized RDA from foods & supplements", showVitaminsCard) { showVitaminsCard = it }
+                        ToggleRow("Week & bodyweight charts", "Copper and slate-blue area trend charts", showTrendCharts) { showTrendCharts = it }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Button(
+                            onClick = {
+                                onSaveGoals(
+                                    goals.copy(
+                                        sex = sex.name,
+                                        age = age.toIntOrNull() ?: goals.age,
+                                        heightCm = heightCm.toFloatOrNull() ?: goals.heightCm,
+                                        weightKg = weightKg.toFloatOrNull() ?: goals.weightKg,
+                                        neckCm = neckCm.toFloatOrNull() ?: goals.neckCm,
+                                        waistCm = waistCm.toFloatOrNull() ?: goals.waistCm,
+                                        hipCm = hipCm.toFloatOrNull() ?: goals.hipCm,
+                                        bodyFatPct = bodyFatPct.toFloatOrNull() ?: goals.bodyFatPct,
+                                        useManualBodyFat = useManualBf,
+                                        activityLevel = activity.name,
+                                        fitnessGoal = fitnessGoal.name,
+                                        autoAdjustDailyFromWeight = autoAdjustWeight,
+                                        dailyKcalGoal = kcal.toIntOrNull() ?: goals.dailyKcalGoal,
+                                        proteinGoalG = protein.toIntOrNull() ?: goals.proteinGoalG,
+                                        carbsGoalG = carbs.toIntOrNull() ?: goals.carbsGoalG,
+                                        fatGoalG = fat.toIntOrNull() ?: goals.fatGoalG,
+                                        waterGoalMl = water.toIntOrNull() ?: goals.waterGoalMl,
+                                        sugarGoalG = sugar.toIntOrNull() ?: goals.sugarGoalG,
+                                        sodiumGoalMg = sodium.toIntOrNull() ?: goals.sodiumGoalMg,
+                                        defaultScoopProteinG = scoopProtein.toFloatOrNull() ?: goals.defaultScoopProteinG,
+                                        targetWeightKg = targetWeight.toFloatOrNull() ?: goals.targetWeightKg,
+                                        includeWorkoutBurnInBudget = includeBurn,
+                                        autoSyncHealthConnect = autoSyncHc,
+                                        darkThemeEnabled = darkTheme,
+                                        useMetricUnits = useMetric,
+                                        showSupplementStockCounter = showSuppStock,
+                                        showTopNutritionSummary = showTopSummary,
+                                        showWeekDayStrip = showWeekStrip,
+                                        showQuickSearchBar = showQuickSearch,
+                                        showQuickCollections = showCollections,
+                                        showWaterCard = showWaterCard,
+                                        showProteinCard = showProteinCard,
+                                        showSupplementsCard = showSuppsCard,
+                                        showMealPrepCard = showMealPrepCard,
+                                        showMealPlansCard = showMealPlansCard,
+                                        showInDetailCards = showInDetailCard,
+                                        showProteinQualityCard = showProteinQualityCard,
+                                        showVitaminsCard = showVitaminsCard,
+                                        showTrendCharts = showTrendCharts
+                                    )
+                                )
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = c.ctaBackground, contentColor = c.ctaContent),
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("save_goals_button")
+                        ) {
+                            Text("Save Preferences", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        }
+                    }
+                }
+            }
+
+            // Open Source Credits
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, c.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Based on GymMane by InlitX (GPL-3.0) • Nutrition search & barcode workflows inspired by OpenNutriTracker by simonoppowa (GPL-3.0). Online food database and product photos by Open Food Facts (ODbL). Data stays on-device unless synced to Health Connect.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
