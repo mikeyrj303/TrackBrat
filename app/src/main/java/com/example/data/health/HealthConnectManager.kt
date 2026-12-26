@@ -110,13 +110,21 @@ class HealthConnectManager(private val context: Context) {
         }
     }
 
-    suspend fun pullForDateAndRecentWeights(date: LocalDate): Result<HealthConnectPullResult> {
+    suspend fun pullForDateAndRecentWeights(date: LocalDate): Result<HealthConnectPullResult> =
+        pullRange(date, date)
+
+    /**
+     * v1.1: reads Health Connect data for a whole date range in bulk (one request per
+     * record type instead of one per day) — used for the initial backfill of past data.
+     * The returned [HealthConnectPullResult.workouts] carry their own dateIso per record.
+     */
+    suspend fun pullRange(start: LocalDate, endInclusive: LocalDate): Result<HealthConnectPullResult> {
         val client = getClientOrNull()
             ?: return Result.failure(IllegalStateException("Health Connect is unavailable on this device."))
         return try {
             val zone = ZoneId.systemDefault()
-            val startOfDay = date.atStartOfDay(zone).toInstant()
-            val endOfDay = date.plusDays(1).atStartOfDay(zone).toInstant()
+            val startInstant = start.atStartOfDay(zone).toInstant()
+            val endInstant = endInclusive.plusDays(1).atStartOfDay(zone).toInstant()
             val granted = client.permissionController.getGrantedPermissions()
 
             val workouts = mutableListOf<WorkoutBurnEntity>()
@@ -126,17 +134,23 @@ class HealthConnectManager(private val context: Context) {
                 val activeResp = client.readRecords(
                     ReadRecordsRequest(
                         recordType = ActiveCaloriesBurnedRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
+                        timeRangeFilter = TimeRangeFilter.between(startInstant, endInstant)
                     )
                 )
-                activeKcal = activeResp.records.sumOf { it.energy.inKilocalories }.toFloat()
+                // group per-day so residual-burn logic still works per date
+                val byDay = activeResp.records.groupBy { it.startTime.atZone(zone).toLocalDate() }
+                byDay.forEach { (d, recs) ->
+                    val dayActive = recs.sumOf { it.energy.inKilocalories }.toFloat()
+                    dayActiveKcal[d] = dayActive
+                    activeKcal += dayActive
+                }
             }
 
             if (granted.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))) {
                 val sessionsResp = client.readRecords(
                     ReadRecordsRequest(
                         recordType = ExerciseSessionRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
+                        timeRangeFilter = TimeRangeFilter.between(startInstant, endInstant)
                     )
                 )
                 for (session in sessionsResp.records) {
@@ -154,10 +168,11 @@ class HealthConnectManager(private val context: Context) {
 
                     val durationMin = Duration.between(session.startTime, session.endTime)
                         .toMinutes().toInt().coerceAtLeast(1)
+                    val d = session.startTime.atZone(zone).toLocalDate()
                     workouts.add(
                         WorkoutBurnEntity(
                             id = "hc_${session.metadata.id}",
-                            dateIso = date.toString(),
+                            dateIso = d.toString(),
                             title = session.title?.takeIf { it.isNotBlank() }
                                 ?: exerciseTypeLabel(session.exerciseType),
                             exerciseType = exerciseTypeLabel(session.exerciseType),
@@ -171,30 +186,33 @@ class HealthConnectManager(private val context: Context) {
                 }
             }
 
-            // If active calories exist from wearables without an explicit session, expose as an Activity Burn record
-            val sessionSum = workouts.sumOf { it.caloriesBurned.toDouble() }.toFloat()
-            if (activeKcal > 1f && activeKcal > sessionSum) {
-                workouts.add(
-                    WorkoutBurnEntity(
-                        id = "hc_active_${date}",
-                        dateIso = date.toString(),
-                        title = "Active Movement Burn",
-                        exerciseType = "Daily Activity",
-                        durationMinutes = 0,
-                        caloriesBurned = (activeKcal - sessionSum).coerceAtLeast(0f),
-                        sourceApp = "Health Connect",
-                        timestamp = startOfDay.toEpochMilli()
+            // Residual active burn per day (wearable activity without a session)
+            val sessionKcalByDay = workouts.groupBy { it.dateIso }
+                .mapValues { (_, list) -> list.sumOf { it.caloriesBurned.toDouble() }.toFloat() }
+            dayActiveKcal.forEach { (d, dayActive) ->
+                val sessionSum = sessionKcalByDay[d.toString()] ?: 0f
+                if (dayActive > 1f && dayActive > sessionSum) {
+                    workouts.add(
+                        WorkoutBurnEntity(
+                            id = "hc_active_${d}",
+                            dateIso = d.toString(),
+                            title = "Active Movement Burn",
+                            exerciseType = "Daily Activity",
+                            durationMinutes = 0,
+                            caloriesBurned = (dayActive - sessionSum).coerceAtLeast(0f),
+                            sourceApp = "Health Connect",
+                            timestamp = d.atStartOfDay(zone).toInstant().toEpochMilli()
+                        )
                     )
-                )
+                }
             }
 
             val weights = mutableListOf<WeightLogEntity>()
             if (granted.contains(HealthPermission.getReadPermission(WeightRecord::class))) {
-                val thirtyDaysAgo = date.minusDays(30).atStartOfDay(zone).toInstant()
                 val weightResp = client.readRecords(
                     ReadRecordsRequest(
                         recordType = WeightRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(thirtyDaysAgo, endOfDay)
+                        timeRangeFilter = TimeRangeFilter.between(startInstant, endInstant)
                     )
                 )
                 for (w in weightResp.records) {
@@ -210,6 +228,7 @@ class HealthConnectManager(private val context: Context) {
                 }
             }
 
+            dayActiveKcal.clear()
             Result.success(
                 HealthConnectPullResult(
                     workouts = workouts,
@@ -221,6 +240,9 @@ class HealthConnectManager(private val context: Context) {
             Result.failure(t)
         }
     }
+
+    // per-day active kcal accumulator for range pulls
+    private val dayActiveKcal = mutableMapOf<LocalDate, Float>()
 
     suspend fun writeNutritionEntry(entry: DiaryEntryEntity): Boolean {
         val client = getClientOrNull() ?: return false

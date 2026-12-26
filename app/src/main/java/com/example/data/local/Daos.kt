@@ -122,6 +122,10 @@ interface HydrationAndShakeDao {
     @Query("DELETE FROM water_logs WHERE id = :id")
     suspend fun deleteWater(id: Long)
 
+    // v1.1: undo auto-logged "supplement with water" entries by their label tag
+    @Query("DELETE FROM water_logs WHERE dateIso = :dateIso AND label = :label")
+    suspend fun deleteWaterByLabel(dateIso: String, label: String)
+
     @Query("SELECT * FROM water_logs WHERE dateIso = :dateIso ORDER BY timestamp DESC LIMIT 1")
     suspend fun getLatestWater(dateIso: String): WaterLogEntity?
 
@@ -172,6 +176,10 @@ interface SupplementDao {
 
     @Query("DELETE FROM supplements WHERE id = :id")
     suspend fun deleteSupplement(id: Long)
+
+    // v1.1: purge history when a supplement is removed so logs don't orphan
+    @Query("DELETE FROM supplement_logs WHERE supplementId = :supplementId")
+    suspend fun deleteLogsForSupplement(supplementId: Long)
 }
 
 @Dao

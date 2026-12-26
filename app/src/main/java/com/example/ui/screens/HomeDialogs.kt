@@ -34,6 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.padding
+import com.example.data.local.SupplementEntity
 import com.example.data.model.MealType
 import com.example.data.model.SupplementTiming
 import com.example.ui.theme.TrackBratTokens
@@ -183,21 +186,43 @@ fun AddProteinShakeDialog(
 @Composable
 fun AddSupplementDialog(
     onDismiss: () -> Unit,
-    onAdd: (name: String, dose: String, timing: String, stock: Int, trackStock: Boolean, colorHex: Long) -> Unit
+    editing: SupplementEntity? = null,
+    onAdd: (
+        name: String, dose: String, timing: String, stock: Int, trackStock: Boolean, colorHex: Long,
+        scheduleType: String, scheduleDays: String, intervalDays: Int,
+        iconType: String, waterWithTakeMl: Int, nutrientContentCsv: String
+    ) -> Unit
 ) {
     val palette = listOf(0xFF93AE76L, 0xFFD1926AL, 0xFF6DA8D2L, 0xFFC9A66BL, 0xFFA88C7DL)
-    var name by remember { mutableStateOf("") }
-    var dose by remember { mutableStateOf("1 pill") }
-    var stock by remember { mutableStateOf("30") }
-    var trackStock by remember { mutableStateOf(false) } // Optional stock counter!
-    var timing by remember { mutableStateOf(SupplementTiming.MORNING) }
-    var selectedColor by remember { mutableLongStateOf(palette.first()) }
+    var name by remember { mutableStateOf(editing?.name ?: "") }
+    var dose by remember { mutableStateOf(editing?.dose ?: "1 pill") }
+    var stock by remember { mutableStateOf((editing?.stockCount ?: 30).toString()) }
+    var trackStock by remember { mutableStateOf(editing?.trackStock ?: false) }
+    var timing by remember { mutableStateOf(SupplementTiming.fromName(editing?.timing ?: "MORNING")) }
+    var selectedColor by remember { mutableLongStateOf(editing?.colorHex ?: palette.first()) }
+    // v1.1 schedule
+    var scheduleType by remember { mutableStateOf(editing?.scheduleType ?: "DAILY") }
+    var selectedDays by remember {
+        mutableStateOf(
+            (editing?.scheduleDays ?: "").split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        )
+    }
+    var intervalText by remember { mutableStateOf((editing?.intervalDays ?: 1).toString()) }
+    // v1.1 icon / water / nutrient content
+    var iconType by remember { mutableStateOf(editing?.iconType ?: "MEDICINE") }
+    var waterText by remember { mutableStateOf(if ((editing?.waterWithTakeMl ?: 0) > 0) editing!!.waterWithTakeMl.toString() else "") }
+    var nutrientCsv by remember { mutableStateOf(editing?.nutrientContentCsv ?: "") }
+
+    val dayLabels = listOf("Mon" to 1, "Tue" to 2, "Wed" to 3, "Thu" to 4, "Fri" to 5, "Sat" to 6, "Sun" to 7)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Supplement") },
+        title = { Text(if (editing == null) "New Supplement" else "Edit Supplement") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -209,10 +234,108 @@ fun AddSupplementDialog(
                     value = dose,
                     onValueChange = { dose = it },
                     label = { Text("Dose (optional, e.g. 5g, 1 pill, 1000 IU)") },
-                    supportingText = { Text("Vitamins/minerals (e.g. Vit D, C, B12, Magnesium, Zinc, Iron) auto-sync to your daily tracker.") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // v1.1: icon type — drink or medicine
+                Text("Icon", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SupplementIconType.entries.forEach { t ->
+                        FilterChip(
+                            selected = iconType == t.name,
+                            onClick = { iconType = t.name },
+                            label = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (t == SupplementIconType.DRINK) {
+                                        Text("💧 Drink")
+                                    } else {
+                                        Text("💊 Medicine")
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // v1.1: schedule — daily, specific weekdays, or every N days
+                Text("When to show", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("DAILY" to "Every day", "DAYS_OF_WEEK" to "Days of week", "INTERVAL" to "Every N days").forEach { (value, label) ->
+                        FilterChip(
+                            selected = scheduleType == value,
+                            onClick = { scheduleType = value },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                if (scheduleType == "DAYS_OF_WEEK") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dayLabels.forEach { (label, dow) ->
+                            val active = dow in selectedDays
+                            FilterChip(
+                                selected = active,
+                                onClick = {
+                                    selectedDays = if (active) selectedDays - dow else selectedDays + dow
+                                },
+                                label = { Text(label) },
+                                modifier = Modifier.fillMaxWidth(1f / 7f)
+                            )
+                        }
+                    }
+                }
+                if (scheduleType == "INTERVAL") {
+                    OutlinedTextField(
+                        value = intervalText,
+                        onValueChange = { intervalText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Show every N days (e.g. 3 = every 3rd day)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                // v1.1: add with water
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Add with water", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Also logs water automatically when taken",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = waterText,
+                    onValueChange = { waterText = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Water amount (ml, 0 = off)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // v1.1: nutrient content — what this supplement actually contains
+                OutlinedTextField(
+                    value = nutrientCsv,
+                    onValueChange = { nutrientCsv = it },
+                    label = { Text("Vitamin & mineral content (per dose)") },
+                    supportingText = {
+                        Text("e.g. \"vitamin d:25mcg, vitamin c:250mg, b12:100mcg\" — powers your Daily Vitamins card. Empty = not tracked.")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -269,7 +392,13 @@ fun AddSupplementDialog(
             Button(
                 onClick = {
                     if (name.isNotBlank()) {
-                        onAdd(name, dose, timing.name, stock.toIntOrNull() ?: 30, trackStock, selectedColor)
+                        val daysCsv = selectedDays.sorted().joinToString(",")
+                        val interval = intervalText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                        onAdd(
+                            name, dose, timing.name, stock.toIntOrNull() ?: 30, trackStock, selectedColor,
+                            scheduleType, daysCsv, interval,
+                            iconType, waterText.toIntOrNull() ?: 0, nutrientCsv
+                        )
                         onDismiss()
                     }
                 },
@@ -278,11 +407,13 @@ fun AddSupplementDialog(
                     containerColor = TrackBratTokens.colors.ctaBackground,
                     contentColor = TrackBratTokens.colors.ctaContent
                 )
-            ) { Text("Add") }
+            ) { Text(if (editing == null) "Add" else "Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+enum class SupplementIconType { MEDICINE, DRINK }
 
 @Composable
 fun AddMealPrepBatchDialog(

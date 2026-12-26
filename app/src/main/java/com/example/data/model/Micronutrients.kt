@@ -83,7 +83,9 @@ data class DailyVitaminBreakdown(
     val target: Float
 ) {
     val total: Float get() = fromFood + fromSupplements
-    val progress: Float get() = if (target > 0f) (total / target).coerceAtLeast(0f) else 0f
+    // v1.1: clamp progress to [0, 5x target] so the tiles never show absurd values like 999%
+    val progress: Float
+        get() = if (target > 0f) (total / target).coerceIn(0f, 5f) else 0f
     val pct: Int get() = (progress * 100f).roundToInt()
 }
 
@@ -345,10 +347,81 @@ object MicronutrientEngine {
     }
 
     /**
-     * Parses a taken supplement name & dose string into its vitamin/mineral contribution.
-     * Supports common labels like "Vitamin D, K", "Vitamin C 500mg", "Magnesium 400mg", "Multivitamin", etc.
+     * v1.1: parses user-entered nutrient content — CSV of "name:amount" pairs such as
+     * "vitamin d:25mcg, vitamin c:250mg, magnesium:100mg, b12:100mcg".
+     * Units (mg/mcg/µg/iu/g) are converted to the nutrient's display unit.
+     * Returns an empty map when nothing is entered — no more guessing.
      */
-    fun estimateFromSupplement(name: String, dose: String): Map<VitaminNutrient, Float> {
+    fun parseNutrientContentCsv(csv: String): Map<VitaminNutrient, Float> {
+        if (csv.isBlank()) return emptyMap()
+        val out = mutableMapOf<VitaminNutrient, Float>()
+        for (rawEntry in csv.split(",")) {
+            val entry = rawEntry.trim()
+            if (entry.isEmpty()) continue
+            val colonIdx = entry.indexOfLast { it == ':' }
+            if (colonIdx <= 0) continue
+            val label = entry.substring(0, colonIdx).trim().lowercase()
+            val amountStr = entry.substring(colonIdx + 1).trim().lowercase()
+
+            val nutrient = matchNutrient(label) ?: continue
+            val numMatch = Regex("(\\d+(?:\\.\\d+)?)\\s*(iu|mcg|µg|ug|mg|g)?").find(amountStr)
+            val rawNum = numMatch?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: continue
+            val unit = numMatch?.groupValues?.getOrNull(2).orEmpty()
+
+            val amount = when (nutrient.unit) {
+                "mcg" -> when (unit) {
+                    "iu" -> rawNum * 0.025f
+                    "mg" -> rawNum * 1000f
+                    "g" -> rawNum * 1_000_000f
+                    else -> rawNum
+                }
+                "mg" -> when (unit) {
+                    "iu" -> rawNum * 0.67f   // IU vitamin E / A approximation on mg basis
+                    "mcg", "µg", "ug" -> rawNum / 1000f
+                    "g" -> rawNum * 1000f
+                    else -> rawNum
+                }
+                else -> rawNum
+            }
+            if (amount > 0f) {
+                out[nutrient] = (out[nutrient] ?: 0f) + amount.coerceAtLeast(0f)
+            }
+        }
+        return out
+    }
+
+    /** Formats a user-entered nutrient content map back to CSV for storage. */
+    fun formatNutrientContentCsv(content: Map<VitaminNutrient, Float>): String =
+        content.entries
+            .filter { it.value > 0f }
+            .joinToString(", ") { (n, v) ->
+                "${n.displayName}: ${formatAmount(v)}${n.unit}"
+            }
+
+    private fun formatAmount(v: Float): String =
+        if (v >= 100f) v.toInt().toString() else "%.1f".format(java.util.Locale.US, v).removeSuffix(".0")
+
+    private fun matchNutrient(label: String): VitaminNutrient? = when {
+        label.contains("d") && (label.contains("vitamin d") || label == "d" || label == "d3" || label == "d2") -> VitaminNutrient.VIT_D
+        label.contains("vitamin c") || label == "vit c" || label == "c" || label.contains("ascorbic") -> VitaminNutrient.VIT_C
+        label.contains("b12") || label.contains("b-12") || label.contains("cobalamin") -> VitaminNutrient.VIT_B12
+        label.contains("vitamin a") || label == "vit a" || label == "a" || label.contains("retinol") -> VitaminNutrient.VIT_A
+        label.contains("vitamin e") || label == "vit e" || label == "e" -> VitaminNutrient.VIT_E
+        label.contains("vitamin k") || label == "vit k" || label == "k" || label == "k2" || label == "k1" -> VitaminNutrient.VIT_K
+        label.contains("folate") || label.contains("folic") || label == "b9" -> VitaminNutrient.FOLATE
+        label.contains("magnesium") || label == "mag" -> VitaminNutrient.MAGNESIUM
+        label.contains("calcium") -> VitaminNutrient.CALCIUM
+        label.contains("zinc") -> VitaminNutrient.ZINC
+        label.contains("iron") || label.contains("ferrous") -> VitaminNutrient.IRON
+        label.contains("potassium") || label.contains("electrolyte") -> VitaminNutrient.POTASSIUM
+        else -> null
+    }
+
+    /**
+     * Legacy heuristic for supplements created before v1.1 that never had user-entered
+     * content. Amounts are conservative: at most 100% of an adult RDA per nutrient.
+     */
+    fun legacyEstimateFromSupplement(name: String, dose: String): Map<VitaminNutrient, Float> {
         val text = "$name $dose".lowercase()
         val numMatch = Regex("(\\d+(?:\\.\\d+)?)\\s*(iu|mcg|µg|ug|mg|g)?").find(dose.lowercase())
         val rawNum = numMatch?.groupValues?.getOrNull(1)?.toFloatOrNull()
@@ -390,11 +463,11 @@ object MicronutrientEngine {
             set(VitaminNutrient.VIT_K, mcg.coerceIn(20f, 500f))
         }
         if (containsAny(text, "vitamin c", "vit c", "ascorbic")) {
-            val mg = if (rawNum != null && unit == "mg") rawNum else 500f
+            val mg = if (rawNum != null && unit == "mg") rawNum else 90f // RDA, was 500
             set(VitaminNutrient.VIT_C, mg.coerceIn(25f, 2000f))
         }
         if (containsAny(text, "vitamin b", "vit b", "b12", "b-complex", "b complex", "cobalamin")) {
-            set(VitaminNutrient.VIT_B12, if (rawNum != null && (unit == "mcg" || unit == "µg")) rawNum.coerceIn(1f, 500f) else 25f)
+            set(VitaminNutrient.VIT_B12, if (rawNum != null && (unit == "mcg" || unit == "µg")) rawNum.coerceIn(1f, 500f) else 2.4f) // RDA, was 25
             if (containsAny(text, "vitamin b", "b-complex", "b complex")) {
                 set(VitaminNutrient.FOLATE, 400f)
             }

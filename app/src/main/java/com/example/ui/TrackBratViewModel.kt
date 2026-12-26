@@ -217,8 +217,10 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
         val burned = workouts.sumOf { it.caloriesBurned.toDouble() }.toFloat()
 
         val takenIds = suppLogs.filter { it.taken }.map { it.supplementId }.toSet()
+        // v1.1: only show supplements whose schedule includes the selected day
+        val scheduledSupps = supps.filter { it.isScheduledFor(date) }
         val profile = computeProteinProfile(diary)
-        val vitamins = computeVitaminsSummary(userGoals, diary, supps, takenIds)
+        val vitamins = computeVitaminsSummary(userGoals, diary, scheduledSupps, takenIds)
 
         DailyNutritionUiState(
             selectedDate = date,
@@ -226,7 +228,7 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
             diaryEntries = diary,
             waterLogs = water,
             shakeLogs = shakes,
-            supplements = supps,
+            supplements = scheduledSupps,
             takenSupplementIds = takenIds,
             workouts = workouts,
             latestWeight = weights.firstOrNull(),
@@ -396,8 +398,16 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         val suppTotals = mutableMapOf<VitaminNutrient, Float>()
+        var userContentUsed = false
         supplements.filter { it.id in takenIds }.forEach { s ->
-            val est = MicronutrientEngine.estimateFromSupplement(s.name, s.dose)
+            // v1.1: user-entered nutrient content takes precedence; the old name/dose
+            // heuristic only applies to supplements created before content existed.
+            val est = if (s.nutrientContentCsv.isNotBlank()) {
+                userContentUsed = true
+                MicronutrientEngine.parseNutrientContentCsv(s.nutrientContentCsv)
+            } else {
+                MicronutrientEngine.legacyEstimateFromSupplement(s.name, s.dose)
+            }
             est.forEach { (k, v) -> suppTotals[k] = (suppTotals[k] ?: 0f) + v }
         }
 
@@ -410,7 +420,12 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         val sexLbl = if (sex == BiologicalSex.MALE) "Male" else "Female"
-        val note = "Personalized for $sexLbl, ${goals.age}y, ${goals.weightKg.toInt()} kg (${activity.label}) • Food estimates + taken supplements"
+        val suppNote = when {
+            userContentUsed -> "your supplement label content"
+            suppTotals.isNotEmpty() -> "estimated supplement doses — enter label content in the supplement editor for accuracy"
+            else -> "no supplement data"
+        }
+        val note = "Personalized for $sexLbl, ${goals.age}y, ${goals.weightKg.toInt()} kg (${activity.label}) • Food estimates • $suppNote"
         return DailyVitaminsSummary(items = items, targetNote = note)
     }
 
@@ -498,10 +513,34 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun addSupplement(name: String, dose: String, timing: String, stock: Int, trackStock: Boolean, colorHex: Long) {
+    fun addSupplement(
+        name: String,
+        dose: String,
+        timing: String,
+        stock: Int,
+        trackStock: Boolean,
+        colorHex: Long,
+        scheduleType: String = "DAILY",
+        scheduleDays: String = "",
+        intervalDays: Int = 1,
+        iconType: String = "MEDICINE",
+        waterWithTakeMl: Int = 0,
+        nutrientContentCsv: String = ""
+    ) {
         viewModelScope.launch {
-            repository.addSupplement(name, dose, timing, stock, trackStock, colorHex)
+            repository.addSupplement(
+                name, dose, timing, stock, trackStock, colorHex,
+                scheduleType, scheduleDays, intervalDays,
+                iconType, waterWithTakeMl, nutrientContentCsv
+            )
             _toastMessage.value = "Added $name"
+        }
+    }
+
+    fun updateSupplement(supplement: SupplementEntity) {
+        viewModelScope.launch {
+            repository.updateSupplement(supplement)
+            _toastMessage.value = "Updated ${supplement.name}"
         }
     }
 
@@ -509,8 +548,11 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { repository.restockSupplement(id, amount) }
     }
 
-    fun deleteSupplement(id: Long) {
-        viewModelScope.launch { repository.deleteSupplement(id) }
+    fun deleteSupplement(supplement: SupplementEntity) {
+        viewModelScope.launch {
+            repository.deleteSupplement(supplement.id)
+            _toastMessage.value = "Removed ${supplement.name}"
+        }
     }
 
     fun addMealPrepBatch(
@@ -799,7 +841,17 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
                 if (!silent) _toastMessage.value = "Connect Google Health Connect first"
                 return@launch
             }
-            val res = repository.syncHealthConnect(_selectedDate.value)
+            // v1.1: on the first sync after connecting (or after 7+ days without a sync),
+            // bulk-backfill 30 days of past workouts & weights in one pass so all history
+            // shows up immediately instead of trickling in day by day.
+            val lastSync = goals.value.lastHcSyncEpochMs
+            val shouldBackfill = lastSync == 0L ||
+                (System.currentTimeMillis() - lastSync) > 7L * 24 * 60 * 60 * 1000
+            val res = if (shouldBackfill) {
+                repository.backfillHealthConnect(LocalDate.now().minusDays(29), LocalDate.now())
+            } else {
+                repository.syncHealthConnect(_selectedDate.value)
+            }
             res.fold(
                 onSuccess = { summary ->
                     // Auto-adjust daily targets from the latest synced weight if enabled

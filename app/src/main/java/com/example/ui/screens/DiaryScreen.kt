@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -176,7 +177,8 @@ fun DiaryScreen(
             }
         }
 
-        // Summary equation banner
+        // Summary equation banner — v1.1: net math now adds up:
+        // Left = Goal + Burn − Eaten (matches Today screen hero & remainingKcal)
         item {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -184,19 +186,47 @@ fun DiaryScreen(
                 border = BorderStroke(1.dp, c.cardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DiarySummaryCell("Eaten", "${state.totalKcal.toInt()}", c.emerald)
-                    Text("−", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    DiarySummaryCell("Burn", "${state.burnedKcal.toInt()}", c.calories)
-                    Text("=", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    DiarySummaryCell("Left", "${state.remainingKcal}", if (state.remainingKcal >= 0) c.water else c.calories)
-                    DiarySummaryCell("Protein", "${state.totalProteinG.toInt()}g", c.protein)
+                Column(modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DiarySummaryCell("Goal", "${state.goals.dailyKcalGoal}", c.textMuted)
+                        Text("+", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        DiarySummaryCell("Burn", "${state.burnedKcal.toInt()}", c.calories)
+                        Text("−", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        DiarySummaryCell("Eaten", "${state.totalKcal.toInt()}", c.emerald)
+                        Text("=", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        DiarySummaryCell(
+                            "Left",
+                            "${state.remainingKcal}",
+                            if (state.remainingKcal >= 0) c.water else c.calories
+                        )
+                    }
+                    HorizontalDivider(color = c.cardBorderSubtle, thickness = 0.5.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Protein ${state.totalProteinG.toInt()}g / ${state.goals.proteinGoalG}g",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = c.protein
+                        )
+                        if (!state.goals.includeWorkoutBurnInBudget) {
+                            Text(
+                                text = "burn shown for info only",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

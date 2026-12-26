@@ -88,7 +88,14 @@ class FoodImageCache(private val context: Context) {
         fun resolveLocalFile(url: String?): File? {
             if (url.isNullOrBlank() || isBundledAsset(url)) return null
             val path = when {
-                url.startsWith("file://", ignoreCase = true) -> runCatching { File(java.net.URI(url)) }.getOrNull()
+                url.startsWith("file://", ignoreCase = true) -> {
+                    // v1.1: be robust with file URIs — File(URI) is strict about
+                    // encoding, so fall back to stripping the scheme manually.
+                    runCatching { File(java.net.URI(url)) }.getOrNull()
+                        ?: File(url.removePrefix("file://").removePrefix("file:").let { p ->
+                            if (p.startsWith("//localhost")) p.removePrefix("//localhost") else p
+                        })
+                }
                 url.startsWith("/") -> File(url)
                 else -> null
             }

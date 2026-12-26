@@ -199,7 +199,32 @@ fun TotalNutritionProfileCard(
             .fillMaxWidth()
             .testTag("total_nutrition_profile_card")
     ) {
-        Column(
+        // v1.1: frosted-glass sheen over the hero card (gradient-only, no blur cost).
+        // One wrapper Box stacks the sheen layers and the content.
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(c.glassTint, Color.Transparent),
+                            startY = 0f,
+                            endY = Float.POSITIVE_INFINITY
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(c.glassHighlight, Color.Transparent),
+                            startY = 0f,
+                            endY = 7f
+                        )
+                    )
+            )
+            Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp, vertical = 20.dp),
@@ -361,6 +386,7 @@ fun TotalNutritionProfileCard(
                 )
             }
         }
+        } // end wrapper Box (glass sheen)
     }
 }
 

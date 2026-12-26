@@ -199,7 +199,7 @@ private fun VitaminProgressTile(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "${item.pct.coerceAtMost(999)}%",
+                text = "${item.pct.coerceAtMost(500)}%",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = pctColor
             )

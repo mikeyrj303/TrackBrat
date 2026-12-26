@@ -15,12 +15,22 @@ Dark, minimalist, glassmorphic. Fast, offline-first, privacy-respecting.
 - **Today screen** — animated water & protein shake tiles, total nutrition hero, daily vitamins card, protein quality radar
 - **Food search** — searches Open Food Facts (100k+ foods) with a bundled offline catalog of common foods
 - **Barcode scanning** — point your camera at any product barcode to log it instantly
-- **Diary** — meal-by-meal food journal with macros and micronutrients
+- **Diary** — meal-by-meal food journal with macros and micronutrients, correct energy-balance banner (Goal + Burn − Eaten = Left)
 - **Trends** — charts for calories, macros, hydration, and body weight over time
 - **Protein profile** — protein quality radar (per-amino-acid coverage) and supplement tracking
-- **Health Connect** — reads workouts, calories burned, and body weight; writes nutrition, hydration, and weight entries back (only with your permission)
-- **Offline-first** — everything is stored locally (Room database + DataStore); no account needed, no data leaves your device except Open Food Facts lookups
-- **Dark glass UI** — matte black surfaces, translucent cards, clean typography
+- **Health Connect** — reads workouts, calories burned, and body weight; writes nutrition, hydration, and weight entries back (only with your permission); bulk 30-day history backfill on first sync
+- **Offline-first** — everything is stored locally (Room database + DataStore); no account needed, no data leaves your device except Open Food Facts lookups; food photos are cached for offline display
+- **Dark glass UI** — matte black surfaces, translucent glass sheen, ambient emerald glow, clean typography
+- **In-app updates** — Settings → App Updates checks this repo's GitHub releases, downloads the APK and prompts to install (or opens the release page)
+
+## 🌿 Supplements (v1.1.0)
+
+- **Schedules** — show a supplement every day, only on picked days of the week, or every N days (e.g. every 3rd day)
+- **Icons** — pick a 💧 drink or 💊 medicine icon per supplement
+- **Add with water** — taking the supplement also logs a set amount of water automatically
+- **Label content** — enter what the supplement really contains (e.g. `vitamin d:25mcg, b12:100mcg`) and the Daily Vitamins card uses your numbers instead of guesses
+- **Consumed look** — taken supplements fade out and their name is crossed off
+- **Editable & removable** — long-press any supplement (including the defaults) to edit or remove it
 
 ## 📸 Screenshot
 

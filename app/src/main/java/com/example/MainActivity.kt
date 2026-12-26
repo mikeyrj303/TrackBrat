@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,6 +65,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.health.HealthConnectAvailability
 import com.example.data.health.HealthConnectManager
+import com.example.data.local.SupplementEntity
 import com.example.data.model.MealType
 import com.example.ui.TrackBratViewModel
 import com.example.ui.screens.AddMealPrepBatchDialog
@@ -208,6 +210,7 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
     var showWaterDialog by remember { mutableStateOf(false) }
     var showShakeDialog by remember { mutableStateOf(false) }
     var showAddSupplementDialog by remember { mutableStateOf(false) }
+    var editingSupplement by remember { mutableStateOf<SupplementEntity?>(null) }
     var showAddMealPrepDialog by remember { mutableStateOf(false) }
     var showSaveMealDialog by remember { mutableStateOf(false) }
     var saveMealInitialType by remember { mutableStateOf(MealType.LUNCH) }
@@ -219,6 +222,24 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpanded = maxWidth >= 600.dp
+
+        // v1.1: ambient backdrop — a very soft emerald aura at the top of the app,
+        // drawn once behind the whole scaffold. Gradient-only => zero scroll cost.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            c.ambientGlow.copy(alpha = 0.35f),
+                            Color.Transparent,
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = 1400f
+                    )
+                )
+        ) {}
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -357,6 +378,8 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                                 onToggleSupplement = { vm.toggleSupplement(it) },
                                 onOpenAddSupplement = { showAddSupplementDialog = true },
                                 onRestockSupplement = { vm.restockSupplement(it.id, 30) },
+                                onEditSupplement = { editingSupplement = it },
+                                onDeleteSupplement = { vm.deleteSupplement(it) },
                                 onOpenAddMealPrep = { showAddMealPrepDialog = true },
                                 onLogMealPrepServing = { batch, mt -> vm.logMealPrepServing(batch, mt) },
                                 onDeleteMealPrep = { vm.deleteMealPrepBatch(it) },
@@ -519,11 +542,33 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
         )
     }
 
-    if (showAddSupplementDialog) {
+    if (showAddSupplementDialog || editingSupplement != null) {
         AddSupplementDialog(
-            onDismiss = { showAddSupplementDialog = false },
-            onAdd = { name, dose, timing, stock, trackStock, colorHex ->
-                vm.addSupplement(name, dose, timing, stock, trackStock, colorHex)
+            editing = editingSupplement,
+            onDismiss = {
+                showAddSupplementDialog = false
+                editingSupplement = null
+            },
+            onAdd = { name, dose, timing, stock, trackStock, colorHex, scheduleType, scheduleDays, intervalDays, iconType, waterMl, nutrientCsv ->
+                val current = editingSupplement
+                if (current != null) {
+                    // keep id / logs history intact; preserve createdAt for INTERVAL math
+                    vm.updateSupplement(
+                        current.copy(
+                            name = name, dose = dose, timing = timing,
+                            stockCount = stock, trackStock = trackStock, colorHex = colorHex,
+                            scheduleType = scheduleType, scheduleDays = scheduleDays,
+                            intervalDays = intervalDays, iconType = iconType,
+                            waterWithTakeMl = waterMl, nutrientContentCsv = nutrientCsv
+                        )
+                    )
+                } else {
+                    vm.addSupplement(
+                        name, dose, timing, stock, trackStock, colorHex,
+                        scheduleType, scheduleDays, intervalDays, iconType, waterMl, nutrientCsv
+                    )
+                }
+                editingSupplement = null
             }
         )
     }

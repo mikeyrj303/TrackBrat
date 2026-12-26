@@ -30,24 +30,32 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.health.HealthConnectAvailability
 import com.example.data.health.HealthConnectStatus
 import com.example.data.model.ActivityLevel
@@ -55,7 +63,9 @@ import com.example.data.model.BiologicalSex
 import com.example.data.model.BodyMetricsCalculator
 import com.example.data.model.FitnessGoal
 import com.example.data.prefs.UserGoals
+import com.example.data.update.AppUpdateChecker
 import com.example.ui.theme.TrackBratTokens
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -469,6 +479,12 @@ fun SettingsScreen(
                 }
             }
 
+            // v1.1: App Updates card — checks GitHub for a newer release, downloads the
+            // APK in-app and prompts to install, or opens the release page directly.
+            item {
+                AppUpdateCard()
+            }
+
             // Open Source Credits
             item {
                 Surface(
@@ -483,6 +499,223 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppUpdateCard() {
+    val c = TrackBratTokens.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val checker = remember { AppUpdateChecker(context) }
+    val currentVersion = remember { BuildConfig.VERSION_NAME }
+
+    var checking by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<AppUpdateChecker.UpdateInfo?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
+    var downloadedFile by remember { mutableStateOf<java.io.File?>(null) }
+
+    // auto-check once when the card first appears
+    LaunchedEffect(Unit) {
+        if (info == null && !checking && error == null) {
+            checking = true
+            checker.checkForUpdate(currentVersion).fold(
+                onSuccess = { data ->
+                    info = data
+                    checking = false
+                },
+                onFailure = { err ->
+                    error = err.message ?: "Could not reach GitHub"
+                    checking = false
+                }
+            )
+        }
+    }
+
+    fun doCheck() {
+        checking = true
+        error = null
+        scope.launch {
+            checker.checkForUpdate(currentVersion).fold(
+                onSuccess = { data ->
+                    info = data
+                    checking = false
+                },
+                onFailure = { err ->
+                    error = err.message ?: "Could not reach GitHub"
+                    checking = false
+                }
+            )
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, c.cardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("app_update_card")
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "APP UPDATES",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "v$currentVersion",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = c.emerald
+                )
+            }
+
+            when {
+                info == null && error == null -> {
+                    Text(
+                        text = "Check for new versions from the public GitHub releases page.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                error != null -> {
+                    Text(
+                        text = "Check failed: $error",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.calories
+                    )
+                }
+                info != null -> {
+                    val i = info!!
+                    if (i.updateAvailable) {
+                        Text(
+                            text = "New version v${i.latestVersion} available!",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.emerald
+                        )
+                        if (i.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = i.releaseNotes.take(300),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (i.apkSizeBytes > 0) {
+                            Text(
+                                text = "APK size: ${"%.1f".format(java.util.Locale.US, i.apkSizeBytes / 1024f / 1024f)} MB",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (downloading) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = c.emerald
+                            )
+                            Text(
+                                text = "Downloading… ${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "You're up to date (v${i.latestVersion} is the latest).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        if (!checking) doCheck()
+                    },
+                    enabled = !checking && !downloading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.ctaBackground,
+                        contentColor = c.ctaContent
+                    ),
+                    shape = RoundedCornerShape(99.dp),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (checking) "Checking…" else "Check for updates",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
+                }
+
+                val i = info
+                if (i != null && i.updateAvailable) {
+                    if (downloadedFile != null) {
+                        Button(
+                            onClick = { checker.installApk(downloadedFile!!) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.emerald,
+                                contentColor = Color(0xFF141811)
+                            ),
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text("Install now", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    } else if (!downloading && i.apkUrl != null) {
+                        Button(
+                            onClick = {
+                                downloading = true
+                                progress = 0f
+                                scope.launch {
+                                    checker.downloadApk(i.apkUrl!!) { p -> progress = p }.fold(
+                                        onSuccess = { file ->
+                                            downloadedFile = file
+                                            downloading = false
+                                            checker.installApk(file)
+                                        },
+                                        onFailure = { err ->
+                                            downloading = false
+                                            error = "Download failed: ${err.message}"
+                                        }
+                                    )
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.emerald,
+                                contentColor = Color(0xFF141811)
+                            ),
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            Text("Download & install", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+                }
+                if (i != null) {
+                    TextButton(
+                        onClick = { checker.openReleasePage() },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.testTag("open_release_page_button")
+                    ) {
+                        Text("Open GitHub", style = MaterialTheme.typography.labelMedium, color = c.water)
+                    }
                 }
             }
         }

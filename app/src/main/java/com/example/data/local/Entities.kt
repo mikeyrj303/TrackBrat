@@ -110,8 +110,35 @@ data class SupplementEntity(
     val trackStock: Boolean = false,
     val colorHex: Long = 0xFF93AE76,
     val sortOrder: Int = 0,
-    val isActive: Boolean = true
-)
+    val isActive: Boolean = true,
+    // v1.1: schedule — either specific days of week or an every-N-days interval
+    val scheduleType: String = "DAILY", // DAILY | DAYS_OF_WEEK | INTERVAL
+    val scheduleDays: String = "",     // comma list of java.time.DayOfWeek values, e.g. "1,3,5" for Mon/Wed/Fri
+    val intervalDays: Int = 1,         // every N days (INTERVAL mode), base date = createdAt
+    val iconType: String = "MEDICINE", // MEDICINE | DRINK
+    val waterWithTakeMl: Int = 0,      // ml of water logged automatically when taken
+    // v1.1: user-entered nutrient content — CSV "nutrient:amount" pairs (empty = not tracked)
+    val nutrientContentCsv: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    /** True when this supplement is scheduled for [date] per its schedule rules. */
+    fun isScheduledFor(date: java.time.LocalDate): Boolean {
+        return when (scheduleType) {
+            "DAYS_OF_WEEK" -> {
+                if (scheduleDays.isBlank()) true
+                else date.dayOfWeek.value.toString() in scheduleDays.split(",").map { it.trim() }
+            }
+            "INTERVAL" -> {
+                val n = intervalDays.coerceAtLeast(1)
+                val created = java.time.Instant.ofEpochMilli(createdAt)
+                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                val days = java.time.temporal.ChronoUnit.DAYS.between(created, date)
+                days >= 0 && days % n == 0L
+            }
+            else -> true // DAILY
+        }
+    }
+}
 
 @Entity(tableName = "meal_prep_batches")
 data class MealPrepBatchEntity(

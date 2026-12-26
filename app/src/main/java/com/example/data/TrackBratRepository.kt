@@ -292,7 +292,13 @@ class TrackBratRepository(
         autoSyncHc: Boolean
     ): DiaryEntryEntity = withContext(Dispatchers.IO) {
         val factor = grams / 100f
-        val localImg = imageCache.cacheImageIfRemote(food.id, food.imageUrl) ?: food.imageUrl
+        // v1.1: retry the download even if a previous attempt left a remote URL behind,
+        // so the photo eventually lands in offline storage instead of staying remote-only.
+        val localImg = if (FoodImageCache.isRemoteUrl(food.imageUrl)) {
+            imageCache.cacheImageIfRemote(food.id, food.imageUrl)
+        } else {
+            food.imageUrl
+        } ?: food.imageUrl
         val cachedFood = food.copy(
             imageUrl = localImg,
             isCachedOffline = true,
@@ -304,11 +310,16 @@ class TrackBratRepository(
         } else {
             foodDao.upsert(
                 existing.copy(
+                    // never trade a working local file URI for a remote URL
                     imageUrl = localImg ?: existing.imageUrl,
                     isCachedOffline = true,
                     lastUsedAt = System.currentTimeMillis()
                 )
             )
+        }
+        // v1.1: retro-fix older diary rows that still point at the remote URL
+        if (localImg != null && localImg != food.imageUrl) {
+            diaryDao.updateImageUrlByFoodId(food.id, localImg)
         }
 
         val entry = DiaryEntryEntity(
@@ -553,6 +564,10 @@ class TrackBratRepository(
             if (existing != null) {
                 supplementDao.deleteLog(supplement.id, dateIso)
                 supplementDao.adjustStock(supplement.id, +1)
+                // v1.1: undo the water that was auto-logged with this take
+                if (supplement.waterWithTakeMl > 0) {
+                    hydrationDao.deleteWaterByLabel(dateIso, "supp_${supplement.id}")
+                }
             } else {
                 supplementDao.insertLog(
                     SupplementLogEntity(
@@ -562,6 +577,17 @@ class TrackBratRepository(
                     )
                 )
                 supplementDao.adjustStock(supplement.id, -1)
+                // v1.1: "add with water" — log the paired water amount automatically
+                if (supplement.waterWithTakeMl > 0) {
+                    hydrationDao.insertWater(
+                        WaterLogEntity(
+                            dateIso = dateIso,
+                            amountMl = supplement.waterWithTakeMl,
+                            label = "supp_${supplement.id}",
+                            timestamp = System.currentTimeMillis()
+                        )
+                    )
+                }
             }
         }
 
@@ -571,7 +597,13 @@ class TrackBratRepository(
         timing: String,
         stock: Int,
         trackStock: Boolean,
-        colorHex: Long
+        colorHex: Long,
+        scheduleType: String = "DAILY",
+        scheduleDays: String = "",
+        intervalDays: Int = 1,
+        iconType: String = "MEDICINE",
+        waterWithTakeMl: Int = 0,
+        nutrientContentCsv: String = ""
     ) = withContext(Dispatchers.IO) {
         supplementDao.upsertSupplement(
             SupplementEntity(
@@ -580,9 +612,19 @@ class TrackBratRepository(
                 timing = timing,
                 stockCount = stock.coerceAtLeast(0),
                 trackStock = trackStock,
-                colorHex = colorHex
+                colorHex = colorHex,
+                scheduleType = scheduleType,
+                scheduleDays = scheduleDays,
+                intervalDays = intervalDays.coerceAtLeast(1),
+                iconType = iconType,
+                waterWithTakeMl = waterWithTakeMl.coerceIn(0, 2000),
+                nutrientContentCsv = nutrientContentCsv.trim()
             )
         )
+    }
+
+    suspend fun updateSupplement(supplement: SupplementEntity) = withContext(Dispatchers.IO) {
+        supplementDao.upsertSupplement(supplement)
     }
 
     suspend fun restockSupplement(id: Long, amount: Int) = withContext(Dispatchers.IO) {
@@ -590,6 +632,8 @@ class TrackBratRepository(
     }
 
     suspend fun deleteSupplement(id: Long) = withContext(Dispatchers.IO) {
+        // v1.1: purge history so logs don't orphan
+        supplementDao.deleteLogsForSupplement(id)
         supplementDao.deleteSupplement(id)
     }
 
@@ -693,6 +737,34 @@ class TrackBratRepository(
             onFailure = { err -> Result.failure(err) }
         )
     }
+
+    /**
+     * v1.1: bulk historical backfill — one read per record type across the whole range
+     * (much faster than per-day syncs) and replaces stored workout data per date.
+     */
+    suspend fun backfillHealthConnect(start: LocalDate, endInclusive: LocalDate): Result<String> =
+        withContext(Dispatchers.IO) {
+            val res = healthConnect.pullRange(start, endInclusive)
+            res.fold(
+                onSuccess = { pull ->
+                    val dates = pull.workouts.map { it.dateIso }.distinct()
+                    dates.forEach { iso -> biometricsDao.clearWorkoutsForDate(iso) }
+                    if (pull.workouts.isNotEmpty()) {
+                        biometricsDao.upsertWorkouts(pull.workouts)
+                    }
+                    pull.weights.forEach { w ->
+                        biometricsDao.clearHcWeightForDate(w.dateIso)
+                        biometricsDao.insertWeight(w)
+                    }
+                    prefs.setLastHcSync(System.currentTimeMillis())
+                    val days = java.time.temporal.ChronoUnit.DAYS.between(start, endInclusive) + 1
+                    Result.success(
+                        "Backfilled $days day(s): ${pull.workouts.size} activity item(s) • ${pull.activeCaloriesForDate.toInt()} kcal burned • ${pull.weights.size} weight reading(s)"
+                    )
+                },
+                onFailure = { err -> Result.failure(err) }
+            )
+        }
 
     private fun inferFoodCategory(name: String, brand: String): String {
         val t = "$name $brand".lowercase()

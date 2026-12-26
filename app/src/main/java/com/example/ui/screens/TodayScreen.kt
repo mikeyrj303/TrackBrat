@@ -2,9 +2,12 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +30,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -45,6 +50,8 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,8 +68,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,6 +138,8 @@ fun TodayScreen(
     onToggleSupplement: (SupplementEntity) -> Unit,
     onOpenAddSupplement: () -> Unit,
     onRestockSupplement: (SupplementEntity) -> Unit,
+    onEditSupplement: (SupplementEntity) -> Unit,
+    onDeleteSupplement: (SupplementEntity) -> Unit,
     onOpenAddMealPrep: () -> Unit,
     onLogMealPrepServing: (MealPrepBatchEntity, MealType) -> Unit,
     onDeleteMealPrep: (Long) -> Unit,
@@ -751,7 +764,9 @@ fun TodayScreen(
                     onToggle = onToggleSupplement,
                     onAdd = onOpenAddSupplement,
                     onRestock = onRestockSupplement,
-                    onToggleSort = { sortSupplementsByTime = !sortSupplementsByTime }
+                    onToggleSort = { sortSupplementsByTime = !sortSupplementsByTime },
+                    onEdit = onEditSupplement,
+                    onDelete = onDeleteSupplement
                 )
             }
         }
@@ -1102,6 +1117,7 @@ private fun MacroMiniPill(letter: String, value: String, color: Color) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SupplementsSectionCard(
     supplements: List<SupplementEntity>,
@@ -1110,7 +1126,9 @@ private fun SupplementsSectionCard(
     onToggle: (SupplementEntity) -> Unit,
     onAdd: () -> Unit,
     onRestock: (SupplementEntity) -> Unit,
-    onToggleSort: () -> Unit
+    onToggleSort: () -> Unit,
+    onEdit: (SupplementEntity) -> Unit,
+    onDelete: (SupplementEntity) -> Unit
 ) {
     val c = TrackBratTokens.colors
     val takenCount = supplements.count { it.id in takenIds }
@@ -1168,16 +1186,21 @@ private fun SupplementsSectionCard(
 
             supplements.forEach { supp ->
                 val isTaken = supp.id in takenIds
+                // v1.1: fade out consumed supplements
+                val rowAlpha by animateFloatAsState(
+                    targetValue = if (isTaken) 0.55f else 1f,
+                    label = "supp_alpha_${supp.id}"
+                )
                 val rowBg by animateColorAsState(
                     targetValue = if (isTaken) c.emeraldContainer else c.cardElevated,
                     label = "supp_bg_${supp.id}"
                 )
                 val borderCol = if (isTaken) c.emeraldDeep else c.cardBorderSubtle
                 val showLeftCounter = globalShowStock || supp.trackStock
-                val isPowder = supp.name.contains("creatine", ignoreCase = true) ||
-                    supp.name.contains("protein", ignoreCase = true) ||
-                    supp.name.contains("powder", ignoreCase = true)
-                val isBar = supp.name.contains("bar", ignoreCase = true)
+                // v1.1: icon follows the user's choice (drink or medicine), not name guessing
+                val isDrink = supp.iconType == "DRINK"
+                var menuOpen by remember { mutableStateOf(false) }
+                val haptic = LocalHapticFeedback.current
 
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -1185,9 +1208,16 @@ private fun SupplementsSectionCard(
                     border = BorderStroke(1.dp, borderCol),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { alpha = rowAlpha }
                         .clip(RoundedCornerShape(18.dp))
                         .testTag("supplement_row_${supp.id}")
-                        .clickable { onToggle(supp) }
+                        .combinedClickable(
+                            onClick = { onToggle(supp) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menuOpen = true
+                            }
+                        )
                 ) {
                     Row(
                         modifier = Modifier
@@ -1195,7 +1225,7 @@ private fun SupplementsSectionCard(
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SupplementTubIcon(isPowderShaker = isPowder, isBar = isBar, modifier = Modifier.size(40.dp))
+                        SupplementTubIcon(isPowderShaker = isDrink, isBar = false, modifier = Modifier.size(40.dp))
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1203,13 +1233,25 @@ private fun SupplementsSectionCard(
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                // v1.1: cross out the name once consumed
+                                textDecoration = if (isTaken) TextDecoration.LineThrough else TextDecoration.None
                             )
                             val subParts = buildList {
                                 if (supp.dose.isNotBlank()) add(supp.dose)
                                 if (showLeftCounter) add("${supp.stockCount} left")
+                                // v1.1: schedule + water badges
+                                when (supp.scheduleType) {
+                                    "DAYS_OF_WEEK" -> {
+                                        val labels = mapOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
+                                        val days = supp.scheduleDays.split(",").mapNotNull { it.trim().toIntOrNull() }
+                                        add(if (days.size == 7) "daily" else days.joinToString("/") { labels[it] ?: "" })
+                                    }
+                                    "INTERVAL" -> if (supp.intervalDays > 1) add("every ${supp.intervalDays}d")
+                                }
+                                if (supp.waterWithTakeMl > 0) add("💧${supp.waterWithTakeMl}ml")
                             }.joinToString(" • ")
-                            if (subParts.isNotEmpty() && (isTaken || showLeftCounter || supp.dose.isNotBlank())) {
+                            if (subParts.isNotEmpty()) {
                                 Text(
                                     text = subParts,
                                     style = MaterialTheme.typography.bodySmall,
@@ -1217,7 +1259,8 @@ private fun SupplementsSectionCard(
                                         c.calories
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
+                                    },
+                                    textDecoration = if (isTaken) TextDecoration.LineThrough else TextDecoration.None
                                 )
                             }
                         }
@@ -1245,6 +1288,20 @@ private fun SupplementsSectionCard(
                                 }
                             }
                         }
+                    }
+
+                    // v1.1: long-press menu — edit or remove (defaults included)
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Edit") },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = { menuOpen = false; onEdit(supp) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Remove", color = c.dangerMuted) },
+                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp), tint = c.dangerMuted) },
+                            onClick = { menuOpen = false; onDelete(supp) }
+                        )
                     }
                 }
             }

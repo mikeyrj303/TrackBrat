@@ -35,7 +35,13 @@ data class TrackBratExtendedColors(
     val cardElevated: Color,
     val ctaBackground: Color,
     val ctaContent: Color,
-    val textMuted: Color
+    val textMuted: Color,
+    // v1.1: muted danger color for destructive menu items
+    val dangerMuted: Color,
+    // v1.1 frosted-glass tokens (gradient-only, GPU-cheap, no runtime blur)
+    val glassTint: Color,          // translucent overlay color for glass surfaces
+    val glassHighlight: Color,     // top-edge specular highlight
+    val ambientGlow: Color         // soft emerald aura behind hero cards
 )
 
 private val DarkExtendedColors = TrackBratExtendedColors(
@@ -60,7 +66,11 @@ private val DarkExtendedColors = TrackBratExtendedColors(
     cardElevated = GymCardElevated,
     ctaBackground = GymWhiteCta,
     ctaContent = GymWhiteCtaText,
-    textMuted = GymTextTertiary
+    textMuted = GymTextTertiary,
+    glassTint = Color(0x14FFFFFF),        // ~8% white sheen over dark surfaces
+    glassHighlight = Color(0x1FFFFFFF),    // top specular edge
+    ambientGlow = Color(0x2E93AE76),       // sage aura at ~18% alpha
+    dangerMuted = GymDangerMuted
 )
 
 private val LightExtendedColors = TrackBratExtendedColors(
@@ -85,7 +95,11 @@ private val LightExtendedColors = TrackBratExtendedColors(
     cardElevated = LightCardElevated,
     ctaBackground = Color(0xFF141416),
     ctaContent = Color(0xFFF5F5F6),
-    textMuted = Color(0xFF7B7B84)
+    textMuted = Color(0xFF7B7B84),
+    glassTint = Color(0x0F141416),        // subtle dark glass on light surfaces
+    glassHighlight = Color(0x66FFFFFF),    // brighter specular on light theme
+    ambientGlow = Color(0x2493AE76),
+    dangerMuted = Color(0xFFB3474A)
 )
 
 val LocalTrackBratColors = staticCompositionLocalOf { DarkExtendedColors }

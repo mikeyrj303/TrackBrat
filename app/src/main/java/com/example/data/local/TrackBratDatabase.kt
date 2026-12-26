@@ -23,7 +23,7 @@ import com.example.data.model.ProteinQualityScorer
         WorkoutBurnEntity::class,
         MealPrepBatchEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class TrackBratDatabase : RoomDatabase() {
@@ -50,6 +50,21 @@ abstract class TrackBratDatabase : RoomDatabase() {
             }
         }
 
+        // v1.1.0: supplements gain scheduling, icon type, water pairing and user-entered nutrient content
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE supplements ADD COLUMN scheduleType TEXT NOT NULL DEFAULT 'DAILY'")
+                db.execSQL("ALTER TABLE supplements ADD COLUMN scheduleDays TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE supplements ADD COLUMN intervalDays INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE supplements ADD COLUMN iconType TEXT NOT NULL DEFAULT 'MEDICINE'")
+                db.execSQL("ALTER TABLE supplements ADD COLUMN waterWithTakeMl INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE supplements ADD COLUMN nutrientContentCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE supplements ADD COLUMN createdAt INTEGER NOT NULL DEFAULT 0")
+                // base date for INTERVAL schedules on pre-existing rows: fall back to now
+                db.execSQL("UPDATE supplements SET createdAt = CAST(strftime('%s','now') AS INTEGER) * 1000 WHERE createdAt = 0")
+            }
+        }
+
         fun getInstance(context: Context): TrackBratDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -57,7 +72,7 @@ abstract class TrackBratDatabase : RoomDatabase() {
                     TrackBratDatabase::class.java,
                     "trackbrat.db"
                 )
-                    .addMigrations(MIGRATION_3_4)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }
@@ -151,10 +166,10 @@ object SeedCatalog {
     }
 
     fun buildDefaultSupplements(): List<SupplementEntity> = listOf(
-        SupplementEntity(name = "Creatine", dose = "5g", timing = "POST_WORKOUT", stockCount = 42, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 0),
-        SupplementEntity(name = "Vitamin C", dose = "1 pill", timing = "MORNING", stockCount = 58, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 1),
-        SupplementEntity(name = "Vitamin B", dose = "1 pill", timing = "MORNING", stockCount = 34, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 2),
-        SupplementEntity(name = "Vitamin D, K", dose = "1 pill", timing = "WITH_MEAL", stockCount = 60, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 3),
-        SupplementEntity(name = "Magnesium", dose = "400mg", timing = "EVENING", stockCount = 24, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 4)
+        SupplementEntity(name = "Creatine", dose = "5g", timing = "POST_WORKOUT", stockCount = 42, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 0, iconType = "MEDICINE"),
+        SupplementEntity(name = "Vitamin C", dose = "1 pill", timing = "MORNING", stockCount = 58, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 1, iconType = "MEDICINE"),
+        SupplementEntity(name = "Vitamin B", dose = "1 pill", timing = "MORNING", stockCount = 34, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 2, iconType = "MEDICINE"),
+        SupplementEntity(name = "Vitamin D, K", dose = "1 pill", timing = "WITH_MEAL", stockCount = 60, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 3, iconType = "MEDICINE"),
+        SupplementEntity(name = "Magnesium", dose = "400mg", timing = "EVENING", stockCount = 24, trackStock = false, colorHex = 0xFF93AE76, sortOrder = 4, iconType = "MEDICINE")
     )
 }
