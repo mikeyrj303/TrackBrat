@@ -118,6 +118,8 @@ fun DailyVitaminsCard(
                     pair.forEach { item ->
                         VitaminProgressTile(
                             item = item,
+                            fromPlant = summary.plantByNutrient[item.nutrient] ?: 0f,
+                            fromAnimal = summary.animalByNutrient[item.nutrient] ?: 0f,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -133,8 +135,12 @@ fun DailyVitaminsCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        LegendDot(c.carbs, "From foods")
-                        LegendDot(c.emerald, "From supplements")
+                        // v1.2.1: dedicated CB-safe source tokens (Okabe-Ito hues that
+                        // survive protan/deutan/tritan vision) instead of the theme's
+                        // generic carbs/emerald accents, and they re-tune per theme.
+                        LegendDot(c.sourcePlant, "From plant foods")
+                        LegendDot(c.sourceAnimal, "From animal foods")
+                        LegendDot(c.sourceSupplement, "From supplements")
                     }
                     Text(
                         text = summary.targetNote,
@@ -158,6 +164,8 @@ fun DailyVitaminsCard(
 @Composable
 private fun VitaminProgressTile(
     item: DailyVitaminBreakdown,
+    fromPlant: Float,
+    fromAnimal: Float,
     modifier: Modifier = Modifier
 ) {
     val c = TrackBratTokens.colors
@@ -172,6 +180,10 @@ private fun VitaminProgressTile(
         animationSpec = tween(550, easing = FastOutSlowInEasing),
         label = "vit_supp_${item.nutrient.name}"
     )
+    // v1.2.1: plant vs animal split of the food contribution (each clamped so
+    // the three segments never overflow the 100% track width together)
+    val plantFrac = (fromPlant / target).coerceIn(0f, foodFrac)
+    val animalFrac = ((fromAnimal / target).coerceIn(0f, foodFrac - plantFrac))
 
     val valueStr = if (item.total < 10f && item.total > 0f) "%.1f".format(item.total) else "${item.total.toInt()}"
     val targetStr = if (item.target < 10f) "%.1f".format(item.target) else "${item.target.toInt()}"
@@ -205,20 +217,30 @@ private fun VitaminProgressTile(
             )
         }
 
-        // Stacked food + supplement progress bar
+        // v1.2.1: stacked bar now splits food into plant (green) vs animal
+        // (orange) segments plus supplements (blue) — colour-blind-safe trio that
+        // changes with the theme — over a theme-aware recessed track.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(5.dp)
                 .clip(RoundedCornerShape(99.dp))
-                .background(Color(0xFF2B2B30))
+                .background(MaterialTheme.colorScheme.surfaceDim)
         ) {
-            if (foodFrac > 0.005f) {
+            if (plantFrac > 0.005f) {
                 Box(
                     modifier = Modifier
-                        .weight(foodFrac)
+                        .weight(plantFrac)
                         .height(5.dp)
-                        .background(c.carbs)
+                        .background(c.sourcePlant)
+                )
+            }
+            if (animalFrac > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .weight(animalFrac)
+                        .height(5.dp)
+                        .background(c.sourceAnimal)
                 )
             }
             if (suppFrac > 0.005f) {
@@ -226,10 +248,10 @@ private fun VitaminProgressTile(
                     modifier = Modifier
                         .weight(suppFrac)
                         .height(5.dp)
-                        .background(c.emerald)
+                        .background(c.sourceSupplement)
                 )
             }
-            val rem = (1f - foodFrac - suppFrac).coerceAtLeast(0f)
+            val rem = (1f - plantFrac - animalFrac - suppFrac).coerceAtLeast(0f)
             if (rem > 0.005f) {
                 Spacer(modifier = Modifier.weight(rem))
             }

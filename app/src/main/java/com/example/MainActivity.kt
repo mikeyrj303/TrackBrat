@@ -510,6 +510,9 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                                     vm.updateGoals(it)
                                     navController.popBackStack()
                                 },
+                                // v1.2.1: weight edits in Settings also land in the
+                                // weight log so Today/Trends reflect them immediately
+                                onLogWeight = { kg -> vm.logWeight(kg) },
                                 onSetAppTheme = { themeId, a1, a2, a3 ->
                                     vm.setAppTheme(themeId, a1, a2, a3)
                                 },

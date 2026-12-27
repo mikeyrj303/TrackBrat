@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -642,6 +643,11 @@ fun FoodStickerImage(
 
 @Composable
 private fun FoodPlatePlaceholder(name: String, size: Dp) {
+    // v1.2.1: placeholder disc + icon follow the theme (were fixed graphite hexes —
+    // near-black discs on the white Daylight cards)
+    val plateA = MaterialTheme.colorScheme.surfaceContainerHighest
+    val plateB = MaterialTheme.colorScheme.surfaceContainerHigh
+    val plateC = MaterialTheme.colorScheme.surfaceDim
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -649,7 +655,7 @@ private fun FoodPlatePlaceholder(name: String, size: Dp) {
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(Color(0xFF2D2D31), Color(0xFF202023), Color(0xFF141416))
+                    colors = listOf(plateA, plateB, plateC)
                 )
             ),
         contentAlignment = Alignment.Center
@@ -657,7 +663,7 @@ private fun FoodPlatePlaceholder(name: String, size: Dp) {
         Icon(
             imageVector = Icons.Rounded.Restaurant,
             contentDescription = name,
-            tint = Color(0xFF727279),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(size * 0.36f)
         )
     }
@@ -756,7 +762,12 @@ fun MealPrepBowlIcon(modifier: Modifier = Modifier.size(66.dp)) {
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(Color(0xFF2D2D31), Color(0xFF1A1A1D), Color(0xFF0E0E10))
+                        // v1.2.1: theme-following recessed tones (was fixed graphite)
+                        colors = listOf(
+                            MaterialTheme.colorScheme.surfaceContainerHighest,
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialTheme.colorScheme.surfaceDim
+                        )
                     )
                 )
         )

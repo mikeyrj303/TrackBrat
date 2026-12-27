@@ -42,8 +42,11 @@ object ThemePalettes {
         cardBorder = GymBorder, cardBorderSubtle = GymBorderSubtle, cardElevated = GymCardElevated,
         ctaBackground = GymWhiteCta, ctaContent = GymWhiteCtaText, textMuted = GymTextTertiary,
         glassTint = Color(0x14FFFFFF), glassHighlight = Color(0x1FFFFFFF),
-        ambientGlow = Color(0x2E93AE76), dangerMuted = GymDangerMuted
-    )
+        ambientGlow = Color(0x2E93AE76), dangerMuted = GymDangerMuted,
+        // v1.2.1: luminance-spread so the trio separates even for non-CB users
+        sourcePlant = Color(0xFF7FB37E),
+        sourceAnimal = Color(0xFFE3A76F),
+        sourceSupplement = Color(0xFF8FC2E5))
 
     // ---------- LIGHT (daylight) ----------
     val light = TrackBratExtendedColors(
@@ -55,10 +58,12 @@ object ThemePalettes {
         emerald = Color(0xFF5E7C44), emeraldDeep = Color(0xFF455E30), emeraldContainer = Color(0xFFEBF1E5),
         weightBlue = Color(0xFF2E78AD),
         cardBorder = Color(0xFFD9D9DE), cardBorderSubtle = Color(0xFFE5E5E8), cardElevated = Color(0xFFECECEE),
-        ctaBackground = Color(0xFF141416), ctaContent = Color(0xFFF5F5F6), textMuted = Color(0xFF7B7B84),
+        ctaBackground = Color(0xFF141416), ctaContent = Color(0xFFF5F5F6), textMuted = Color(0xFF5A5A62),
         glassTint = Color(0x0F141416), glassHighlight = Color(0x66FFFFFF),
-        ambientGlow = Color(0x2493AE76), dangerMuted = Color(0xFFB3474A)
-    )
+        ambientGlow = Color(0x2493AE76), dangerMuted = Color(0xFFB3474A),
+        sourcePlant = Color(0xFF5E7C44),
+        sourceAnimal = Color(0xFFB56B3E),
+        sourceSupplement = Color(0xFF2E78AD))
 
     // ---------- NEON (dark cyberpunk) ----------
     val neon = TrackBratExtendedColors(
@@ -72,8 +77,10 @@ object ThemePalettes {
         cardBorder = Color(0xFF31415E), cardBorderSubtle = Color(0xFF26324B), cardElevated = Color(0xFF1E2842),
         ctaBackground = Color(0xFF37D5FF), ctaContent = Color(0xFF06131A), textMuted = Color(0xFF7D92B5),
         glassTint = Color(0x1A37D5FF), glassHighlight = Color(0x3355FFFF),
-        ambientGlow = Color(0x2E3DFD9B), dangerMuted = Color(0xFFFF7079)
-    )
+        ambientGlow = Color(0x2E3DFD9B), dangerMuted = Color(0xFFFF7079),
+        sourcePlant = Color(0xFF3DFD9B),
+        sourceAnimal = Color(0xFFFF9F45),
+        sourceSupplement = Color(0xFF37D5FF))
 
     // ---------- BLOSSOM (soft sakura pink) ----------
     val blossom = TrackBratExtendedColors(
@@ -87,8 +94,10 @@ object ThemePalettes {
         cardBorder = Color(0xFF443241), cardBorderSubtle = Color(0xFF362934), cardElevated = Color(0xFF2E222C),
         ctaBackground = Color(0xFFF5E4EC), ctaContent = Color(0xFF38212E), textMuted = Color(0xFFA08D9C),
         glassTint = Color(0x1AF0C4D8), glassHighlight = Color(0x33FFEBF5),
-        ambientGlow = Color(0x33E58BB0), dangerMuted = Color(0xFFE0708C)
-    )
+        ambientGlow = Color(0x33E58BB0), dangerMuted = Color(0xFFE0708C),
+        sourcePlant = Color(0xFF9FD0B0),
+        sourceAnimal = Color(0xFFE58BB0),
+        sourceSupplement = Color(0xFF7C9FD8))
 
     // ---------- OCEAN (deep blue-teal) ----------
     val ocean = TrackBratExtendedColors(
@@ -102,8 +111,10 @@ object ThemePalettes {
         cardBorder = Color(0xFF2A3B4A), cardBorderSubtle = Color(0xFF22303C), cardElevated = Color(0xFF1C2A36),
         ctaBackground = Color(0xFFDDEEF5), ctaContent = Color(0xFF0E1B24), textMuted = Color(0xFF7492A8),
         glassTint = Color(0x145AB8E8), glassHighlight = Color(0x2EA9E9F5),
-        ambientGlow = Color(0x2E5AB8E8), dangerMuted = Color(0xFFE0798D)
-    )
+        ambientGlow = Color(0x2E5AB8E8), dangerMuted = Color(0xFFE0798D),
+        sourcePlant = Color(0xFF6FD3C1),
+        sourceAnimal = Color(0xFFE0A36C),
+        sourceSupplement = Color(0xFF5AB8E8))
 
     // ---------- FOREST (deep green, warm wood accents) ----------
     val forest = TrackBratExtendedColors(
@@ -117,8 +128,10 @@ object ThemePalettes {
         cardBorder = Color(0xFF2F3A2C), cardBorderSubtle = Color(0xFF262F23), cardElevated = Color(0xFF212A1F),
         ctaBackground = Color(0xFFE9EFD9), ctaContent = Color(0xFF1A2213), textMuted = Color(0xFF83957C),
         glassTint = Color(0x148FE38B), glassHighlight = Color(0x24F0FFF2),
-        ambientGlow = Color(0x2E7FA96B), dangerMuted = Color(0xFFD16D70)
-    )
+        ambientGlow = Color(0x2E7FA96B), dangerMuted = Color(0xFFD16D70),
+        sourcePlant = Color(0xFF7FA96B),
+        sourceAnimal = Color(0xFFC08D57),
+        sourceSupplement = Color(0xFF6FAEC5))
 
     // ---------- Colour-blind-safe sets (Okabe-Ito derived, dark base) ----------
     val cbProtan = TrackBratExtendedColors(
@@ -132,8 +145,10 @@ object ThemePalettes {
         cardBorder = Color(0xFF2E2E33), cardBorderSubtle = Color(0xFF25252A), cardElevated = Color(0xFF1E1E23),
         ctaBackground = Color(0xFFF0E9DC), ctaContent = Color(0xFF17140E), textMuted = Color(0xFF8A8A92),
         glassTint = Color(0x14F5A461), glassHighlight = Color(0x1FFFFFFF),
-        ambientGlow = Color(0x2E56B4E9), dangerMuted = Color(0xFFECD699)
-    )
+        ambientGlow = Color(0x2E56B4E9), dangerMuted = Color(0xFFECD699),
+        sourcePlant = Color(0xFF93C560),
+        sourceAnimal = Color(0xFFF5A461),
+        sourceSupplement = Color(0xFF56B4E9))
 
     val cbDeutan = TrackBratExtendedColors(
         water = Color(0xFF00A0D8), waterDeep = Color(0xFF0670A0), waterContainer = Color(0xFF0D1E28),
@@ -146,8 +161,10 @@ object ThemePalettes {
         cardBorder = Color(0xFF2E2E33), cardBorderSubtle = Color(0xFF25252A), cardElevated = Color(0xFF1E1E23),
         ctaBackground = Color(0xFFEEE9DE), ctaContent = Color(0xFF17140E), textMuted = Color(0xFF8A8A92),
         glassTint = Color(0x1400A0D8), glassHighlight = Color(0x1FFFFFFF),
-        ambientGlow = Color(0x2E00A0D8), dangerMuted = Color(0xFFECD699)
-    )
+        ambientGlow = Color(0x2E00A0D8), dangerMuted = Color(0xFFECD699),
+        sourcePlant = Color(0xFF93C560),
+        sourceAnimal = Color(0xFFF0A46B),
+        sourceSupplement = Color(0xFF00A0D8))
 
     val cbTritan = TrackBratExtendedColors(
         water = Color(0xFF00728F), waterDeep = Color(0xFF05455C), waterContainer = Color(0xFF0D1C24),
@@ -160,6 +177,8 @@ object ThemePalettes {
         cardBorder = Color(0xFF2E2E33), cardBorderSubtle = Color(0xFF25252A), cardElevated = Color(0xFF1E1E23),
         ctaBackground = Color(0xFFE9E4D8), ctaContent = Color(0xFF17140E), textMuted = Color(0xFF8A8A92),
         glassTint = Color(0x1400728F), glassHighlight = Color(0x1FFFFFFF),
-        ambientGlow = Color(0x2E00728F), dangerMuted = Color(0xFFE3E3E3)
-    )
+        ambientGlow = Color(0x2E00728F), dangerMuted = Color(0xFFE3E3E3),
+        sourcePlant = Color(0xFF8FAE8B),
+        sourceAnimal = Color(0xFFB98C69),
+        sourceSupplement = Color(0xFF00728F))
 }

@@ -119,14 +119,17 @@ fun WeekProgressDayStrip(
                             }
                         }
                     } else {
+                        // v1.2.1: recessed ring track follows the theme (the old fixed
+                        // graphite hex read as a near-black ring on the white Daylight card)
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            val trackColor = c.cardElevated
                             val stroke = 2.6.dp.toPx()
                             val inset = stroke / 2f + 1.dp.toPx()
                             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                             val arcTopLeft = Offset(inset, inset)
                             if (day.isBefore(today) || isToday) {
                                 drawArc(
-                                    color = Color(0xFF28282B),
+                                    color = trackColor,
                                     startAngle = 0f,
                                     sweepAngle = 360f,
                                     useCenter = false,
@@ -153,7 +156,9 @@ fun WeekProgressDayStrip(
                                 fontWeight = if (dayKcal > 0f || isToday) FontWeight.SemiBold else FontWeight.Normal
                             ),
                             color = when {
-                                day.isAfter(today) -> c.textMuted.copy(alpha = 0.65f)
+                                // v1.2.1: future days used a 65% faded muted tone that measured
+                                // ~1.9:1 on the white Daylight card — barely visible dates.
+                                day.isAfter(today) -> c.textMuted
                                 else -> MaterialTheme.colorScheme.onBackground
                             }
                         )
@@ -264,15 +269,19 @@ fun TotalNutritionProfileCard(
                     modifier = Modifier.size(164.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    // v1.2.1: recessed track tone now theme-aware (was 0xFF232326,
+                    // a glare-black ring on white cards in the Daylight theme)
+                    val trackTone = MaterialTheme.colorScheme.surfaceDim
+                    val grooveTone = MaterialTheme.colorScheme.surface
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val stroke = 15.dp.toPx()
                         val inset = stroke / 2f + 2.dp.toPx()
                         val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                         val arcTopLeft = Offset(inset, inset)
 
-                        // Subtle recessed dark track
+                        // Subtle recessed dark track (v1.2.1: theme-following)
                         drawArc(
-                            color = Color(0xFF232326),
+                            color = trackTone,
                             startAngle = 0f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -282,7 +291,7 @@ fun TotalNutritionProfileCard(
                         )
                         // Thin hairline groove inside track
                         drawArc(
-                            color = Color.White.copy(alpha = 0.04f),
+                            color = grooveTone.copy(alpha = 0.35f),
                             startAngle = 0f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -427,7 +436,7 @@ private fun HeroMacroBar(
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(99.dp))
-                .background(Color(0xFF28282B))
+                .background(MaterialTheme.colorScheme.surfaceDim)
         ) {
             if (pct > 0.005f) {
                 Box(

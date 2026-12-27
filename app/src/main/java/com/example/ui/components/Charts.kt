@@ -115,6 +115,9 @@ fun BarTrendChart(
         .fillMaxWidth()
         .height(150.dp)
 ) {
+    // v1.2.1: goal-line rule + marker core follow the theme (were white / near-black)
+    val goalRuleColor = MaterialTheme.colorScheme.outline
+    val markerCore = MaterialTheme.colorScheme.surface
     val maxVal = maxOf(
         values.maxOrNull() ?: 0f,
         secondaryValues?.maxOrNull() ?: 0f,
@@ -165,7 +168,7 @@ fun BarTrendChart(
         if (goalLine != null && goalLine > 0f) {
             val gy = h - (goalLine / maxVal) * h
             drawLine(
-                color = Color.White.copy(alpha = 0.45f),
+                color = goalRuleColor,
                 start = Offset(0f, gy),
                 end = Offset(w, gy),
                 strokeWidth = 1.5.dp.toPx(),
@@ -185,6 +188,9 @@ fun LineTrendChart(
         .fillMaxWidth()
         .height(145.dp)
 ) {
+    // v1.2.1: goal-line rule + marker core follow the theme (were white / near-black)
+    val goalRuleColor = MaterialTheme.colorScheme.outline
+    val markerCore = MaterialTheme.colorScheme.surface
     Canvas(modifier = modifier) {
         if (points.isEmpty()) return@Canvas
         val minVal = minOf(points.minOrNull() ?: 0f, goalLine ?: Float.MAX_VALUE)
@@ -206,7 +212,7 @@ fun LineTrendChart(
         if (goalLine != null) {
             val gy = h - ((goalLine - lo) / span) * h
             drawLine(
-                color = Color.White.copy(alpha = 0.35f),
+                color = goalRuleColor,
                 start = Offset(0f, gy),
                 end = Offset(w, gy),
                 strokeWidth = 1.2.dp.toPx(),
@@ -239,7 +245,7 @@ fun LineTrendChart(
 
         coords.forEach { c ->
             drawCircle(color = lineColor, radius = 4.dp.toPx(), center = c)
-            drawCircle(color = Color(0xFF090C12), radius = 1.8.dp.toPx(), center = c)
+            drawCircle(color = markerCore, radius = 1.8.dp.toPx(), center = c)
         }
     }
 }

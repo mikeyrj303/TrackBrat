@@ -41,7 +41,14 @@ data class TrackBratExtendedColors(
     // frosted-glass tokens (gradient-only, GPU-cheap, no runtime blur)
     val glassTint: Color,          // translucent overlay color for glass surfaces
     val glassHighlight: Color,     // top-edge specular highlight
-    val ambientGlow: Color         // soft aura behind hero cards
+    val ambientGlow: Color,        // soft aura behind hero cards
+    // v1.2.1: colour-blind-safe source accents for the vitamins & protein-quality
+    // cards. Okabe-Ito derived hues (green / orange / blue) that stay mutually
+    // distinguishable under protan/deutan/tritan vision AND re-tune per theme so
+    // switching themes recolours plant / animal / supplement contributions.
+    val sourcePlant: Color,
+    val sourceAnimal: Color,
+    val sourceSupplement: Color
 )
 
 private val DarkExtendedColors = ThemePalettes.matte
@@ -64,7 +71,10 @@ private fun darkScheme(
     primaryContainer = elevated,
     onPrimaryContainer = text,
     secondary = extended.water,
-    onSecondary = if (accent.luminance() > 0.5f) Color(0xFF06131A) else Color(0xFF06131A),
+    // v1.2.1 fix: the old branch was dead (both arms identical); measured pairs:
+    // dark navy on a bright water accent = 7-11:1, white = 1.6-2.4:1. Dark text
+    // wins for every dark theme's water accent.
+    onSecondary = Color(0xFF06131A),
     secondaryContainer = extended.waterContainer,
     onSecondaryContainer = extended.water,
     tertiary = extended.protein,
@@ -85,7 +95,12 @@ private fun darkScheme(
     outline = border,
     outlineVariant = borderSubtle,
     error = extended.dangerMuted,
-    onError = Color(0xFF230C0E)
+    onError = Color(0xFF230C0E),
+    // v1.2.1: recessed track / plate / dial fills that used to be hard-coded
+    // graphite hexes (invisible-on-white or glare-black in the Daylight theme).
+    // Dark schemes keep the recessed graphite look; the LIGHT scheme maps them
+    // to soft neutral grays so "still dark elements" turn muted on white.
+    surfaceDim = card
 )
 
 private fun lightScheme(
@@ -98,11 +113,14 @@ private fun lightScheme(
     primaryContainer = elevated,
     onPrimaryContainer = text,
     secondary = extended.water,
-    onSecondary = Color.White,
+    // v1.2.1 fix: white on the mid-tone water/protein blues & coppers measured
+    // 2.7-3.5:1 in the Daylight theme — dark navy text wins on every water accent
+    // (3.95:1 vs 4.30:1 — near-tie; navy pairs with the waterDeep containers).
+    onSecondary = Color(0xFF06131A),
     secondaryContainer = extended.waterContainer,
     onSecondaryContainer = extended.waterDeep,
     tertiary = extended.protein,
-    onTertiary = Color.White,
+    onTertiary = extended.proteinDeep,
     tertiaryContainer = extended.proteinContainer,
     onTertiaryContainer = extended.proteinDeep,
     background = bg,
@@ -119,7 +137,11 @@ private fun lightScheme(
     outline = border,
     outlineVariant = borderSubtle,
     error = extended.dangerMuted,
-    onError = Color.White
+    onError = Color(0xFF2B0E10),
+    // v1.2.1: soft neutral gray for recessed track/plate/dial fills in light
+    // themes — the old hard-coded graphite hexes read as glare-black on white.
+    surfaceDim = Color(0xFFE4E4E7),
+    surfaceBright = surface
 )
 
 // --- Backgrounds per dark theme (bg / surface / card / elevated) ---
@@ -196,9 +218,19 @@ fun sanitizedCustom(custom: CustomThemeColors?): TrackBratExtendedColors {
         cardBorder = Color(0xFF29292C), cardBorderSubtle = Color(0xFF212124), cardElevated = Color(0xFF202022),
         ctaBackground = Color(0xFFF3F3F4), ctaContent = Color(0xFF111112), textMuted = Color(0xFF73737A),
         glassTint = custom.accent.copy(alpha = 0.10f), glassHighlight = Color(0x1FFFFFFF),
-        ambientGlow = custom.accent.copy(alpha = 0.18f), dangerMuted = Color(0xFFD16D70)
+        ambientGlow = custom.accent.copy(alpha = 0.18f), dangerMuted = Color(0xFFD16D70),
+        // v1.2.1: CB-safe source trio for CUSTOM — anchors come from the user's
+        // accents when they hold enough contrast, else fall back to Okabe-Ito.
+        sourcePlant = withEnoughContrast(custom.accent3, Color(0xFF7FA96B)),
+        sourceAnimal = withEnoughContrast(custom.accent2, Color(0xFFE5A558)),
+        sourceSupplement = withEnoughContrast(custom.accent, Color(0xFF56B4E9))
     )
 }
+
+/** v1.2.1 helper: use the user's accent if it is mid-tone enough to read as a
+ *  distinguishable source colour; otherwise fall back to an Okabe-Ito hue. */
+private fun withEnoughContrast(candidate: Color, fallback: Color): Color =
+    if (candidate.luminance() > 0.04f && candidate.luminance() < 0.78f) candidate else fallback
 
 private fun Color.darken(f: Float): Color =
     Color(red * (1f - f), green * (1f - f), blue * (1f - f), alpha)

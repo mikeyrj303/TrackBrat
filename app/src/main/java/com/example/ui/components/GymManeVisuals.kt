@@ -63,6 +63,11 @@ fun RecessedPlateDial(
     centerValue: String = "",
     modifier: Modifier = Modifier.size(112.dp)
 ) {
+    // v1.2.1: recessed ceramic tones now follow the theme — in light themes the old
+    // hard-coded graphite hexes rendered as glare-black discs on white cards.
+    val recessedA = MaterialTheme.colorScheme.surfaceDim
+    val recessedB = MaterialTheme.colorScheme.surfaceContainerHigh
+    val recessedC = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
@@ -71,7 +76,7 @@ fun RecessedPlateDial(
             // Outer matte ceramic bevel rim (no filling arc per GymMane visual)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF0E0E10), Color(0xFF2B2B2F), Color(0xFF151517)),
+                    colors = listOf(recessedC, recessedA, recessedB),
                     center = center,
                     radius = r
                 ),
@@ -80,7 +85,7 @@ fun RecessedPlateDial(
             // Soft inner recessed well shadow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF2D2D31), Color(0xFF17171A)),
+                    colors = listOf(recessedB, recessedC),
                     center = Offset(center.x, center.y - r * 0.08f),
                     radius = r * 0.72f
                 ),
@@ -98,7 +103,7 @@ fun RecessedPlateDial(
             Icon(
                 imageVector = Icons.Rounded.Add,
                 contentDescription = "Log meal",
-                tint = Color(0xFF636368),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(26.dp)
             )
         } else if (centerValue.isNotEmpty()) {
@@ -130,17 +135,20 @@ fun DetailRingDial(
         animationSpec = tween(750, easing = FastOutSlowInEasing),
         label = "detail_ring"
     )
+    // v1.2.1: track + recessed fill follow the theme (was hard-coded graphite,
+    // near-black on white cards in Daylight)
+    val trackColor = MaterialTheme.colorScheme.surfaceDim
+    val recessedFill = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val stroke = 6.dp.toPx()
             val inset = stroke / 2f
             val arcSize = Size(size.width - stroke, size.height - stroke)
             val topLeft = Offset(inset, inset)
-            val trackColor = Color(0xFF28282C)
 
             // Recessed subtle matte fill behind icon
             drawCircle(
-                color = Color(0xFF1D1D20),
+                color = recessedFill,
                 radius = (size.minDimension / 2f) - stroke
             )
             // Full background ring track
@@ -203,6 +211,13 @@ fun GymManeAreaChart(
 ) {
     val textMeasurer = rememberTextMeasurer()
     val nonZeroIndices = values.indices.filter { values[it] > 0f }
+    // v1.2.1 fix: chart text + rule colors follow the theme. The old hard-coded
+    // white/near-white labels were literally white-on-white on the Daylight card.
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val highlightColor = MaterialTheme.colorScheme.onBackground
+    val ruleColor = MaterialTheme.colorScheme.outline
+    val pillColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val markerCore = MaterialTheme.colorScheme.surface
 
     Column(modifier = modifier) {
         Canvas(
@@ -235,7 +250,7 @@ fun GymManeAreaChart(
             if (targetLine != null) {
                 val ty = yFor(targetLine)
                 drawLine(
-                    color = Color(0xFF3A3A3F),
+                    color = ruleColor,
                     start = Offset(0f, ty),
                     end = Offset(plotW + 8.dp.toPx(), ty),
                     strokeWidth = 1.2.dp.toPx(),
@@ -244,7 +259,7 @@ fun GymManeAreaChart(
                 if (targetLabel != null) {
                     val m = textMeasurer.measure(
                         targetLabel,
-                        style = TextStyle(color = Color(0xFF7B7B82), fontSize = 10.sp)
+                        style = TextStyle(color = labelColor, fontSize = 10.sp)
                     )
                     drawText(m, topLeft = Offset(w - m.size.width, ty - m.size.height / 2f))
                 }
@@ -252,7 +267,7 @@ fun GymManeAreaChart(
 
             // Bottom hairline baseline
             drawLine(
-                color = Color(0xFF2B2B2F),
+                color = ruleColor,
                 start = Offset(0f, h - 1.dp.toPx()),
                 end = Offset(w, h - 1.dp.toPx()),
                 strokeWidth = 1.dp.toPx()
@@ -295,7 +310,7 @@ fun GymManeAreaChart(
                     val m = textMeasurer.measure(
                         valText,
                         style = TextStyle(
-                            color = if (isLast && highlightLastPill) Color.White else Color(0xFFB4B4BA),
+                            color = if (isLast && highlightLastPill) highlightColor else labelColor,
                             fontSize = 10.sp,
                             fontWeight = if (isLast) FontWeight.Bold else FontWeight.Medium
                         )
@@ -305,7 +320,7 @@ fun GymManeAreaChart(
 
                     if (isLast && highlightLastPill) {
                         drawRoundRect(
-                            color = Color(0xFF282B2E),
+                            color = pillColor,
                             topLeft = Offset(tx - 6.dp.toPx(), ty - 2.dp.toPx()),
                             size = Size(m.size.width + 12.dp.toPx(), m.size.height + 4.dp.toPx()),
                             cornerRadius = CornerRadius(99f, 99f)
@@ -314,7 +329,7 @@ fun GymManeAreaChart(
                     drawText(m, topLeft = Offset(tx, ty))
 
                     drawCircle(
-                        color = Color(0xFF171718),
+                        color = markerCore,
                         radius = if (isLast && highlightLastPill) 5.5.dp.toPx() else 4.2.dp.toPx(),
                         center = c
                     )
@@ -342,7 +357,7 @@ fun GymManeAreaChart(
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                     ),
-                    color = if (active) Color(0xFFE4E4E7) else Color(0xFF6B6B72)
+                    color = if (active) MaterialTheme.colorScheme.onBackground else labelColor
                 )
             }
         }

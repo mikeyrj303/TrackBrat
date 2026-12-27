@@ -568,7 +568,8 @@ fun TodayScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (state.goals.showWaterCard) {
-                        // WATER Bottle Card — v1.2: shuttle-blue ambient backlight
+                        // WATER Bottle Card — v1.2.1: blue haze glow behind + frosted-glass
+                        // panel (translucent tint + top specular edge, no runtime blur)
                         com.example.ui.components.AmbientGlow(glowColor = c.water, modifier = Modifier.weight(1f)) {
                         Surface(
                             shape = RoundedCornerShape(26.dp),
@@ -580,10 +581,18 @@ fun TodayScreen(
                                 .testTag("water_wave_tile")
                                 .clickable { onQuickAddWater(250) }
                         ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalAlignment = Alignment.Start
-                    ) {
+                    // v1.2.1: frosted-glass layers + content stacked in one Box
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        com.example.ui.components.FrostedPanelOverlay(
+                            accent = c.water,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.Start
+                        ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -657,14 +666,17 @@ fun TodayScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                        }
+                    } // content Column
+                    } // frosted Box
+                        } // Surface content
                         } // AmbientGlow water
-                    }
+                    } // showWaterCard
 
                     if (state.goals.showProteinCard) {
-                        // PROTEIN Shaker Card — v1.2: light-orange ambient backlight
-                        com.example.ui.components.AmbientGlow(glowColor = c.calories, modifier = Modifier.weight(1f)) {
+                        // PROTEIN Shaker Card — v1.2.1: glow tinted to the protein drink
+                        // colour (follows the theme: copper, blossom pink, neon orange…)
+                        // + matching frosted-glass panel.
+                        com.example.ui.components.AmbientGlow(glowColor = c.protein, modifier = Modifier.weight(1f)) {
                         Surface(
                             shape = RoundedCornerShape(26.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -675,10 +687,18 @@ fun TodayScreen(
                                 .testTag("shake_wave_tile")
                                 .clickable { onQuickAddShake() }
                         ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalAlignment = Alignment.Start
-                    ) {
+                    // v1.2.1: frosted-glass layers + content stacked in one Box
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        com.example.ui.components.FrostedPanelOverlay(
+                            accent = c.protein,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.Start
+                        ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -747,13 +767,14 @@ fun TodayScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        }
+                    } // content Column
+                    } // frosted Box
+                        } // Surface content
                         } // AmbientGlow protein
-                    }
-                }
-            }
-            }
-        }
+                    } // showProteinCard
+                } // cards Row
+            } // item
+        } // showWaterCard||showProteinCard if
 
         // SUPPLEMENTS Card (Exact GymMane style + optional stock counter!)
         if (state.goals.showSupplementsCard) {
@@ -1076,7 +1097,7 @@ private fun QuickCollectionCard(
             Icon(
                 imageVector = watermarkIcon,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.06f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.10f),
                 modifier = Modifier
                     .size(46.dp)
                     .align(Alignment.TopCenter)
@@ -1279,7 +1300,7 @@ private fun SupplementsSectionCard(
                         Surface(
                             shape = CircleShape,
                             color = if (isTaken) c.emerald else Color.Transparent,
-                            border = BorderStroke(1.5.dp, if (isTaken) c.emerald else Color(0xFF47474D)),
+                            border = BorderStroke(1.5.dp, if (isTaken) c.emerald else MaterialTheme.colorScheme.outline),
                             modifier = Modifier.size(30.dp)
                         ) {
                             if (isTaken) {
@@ -1287,7 +1308,7 @@ private fun SupplementsSectionCard(
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Taken",
-                                        tint = Color(0xFF141811),
+                                        tint = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -1678,7 +1699,7 @@ private fun ProteinQualityGymCard(profile: ProteinProfileSummary) {
                         Icon(
                             imageVector = Icons.Rounded.Biotech,
                             contentDescription = "Protein amino helix",
-                            tint = Color(0xFF424246),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(56.dp)
                         )
                     }

@@ -384,6 +384,9 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
         val targets = MicronutrientEngine.personalizedTargets(sex, goals.age, goals.weightKg, activity)
 
         val foodTotals = mutableMapOf<VitaminNutrient, Float>()
+        // v1.2.1: plant / animal source split of the food contribution
+        val plantTotals = mutableMapOf<VitaminNutrient, Float>()
+        val animalTotals = mutableMapOf<VitaminNutrient, Float>()
         diary.forEach { e ->
             val est = MicronutrientEngine.estimateFromDiaryEntry(
                 name = e.foodName,
@@ -394,7 +397,12 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
                 fatG = e.fatG,
                 fiberG = e.fiberG
             )
-            est.forEach { (k, v) -> foodTotals[k] = (foodTotals[k] ?: 0f) + v }
+            val isPlant = MicronutrientEngine.isPlantSource(e.foodCategory, e.foodName)
+            est.forEach { (k, v) ->
+                foodTotals[k] = (foodTotals[k] ?: 0f) + v
+                if (isPlant) plantTotals[k] = (plantTotals[k] ?: 0f) + v
+                else animalTotals[k] = (animalTotals[k] ?: 0f) + v
+            }
         }
 
         val suppTotals = mutableMapOf<VitaminNutrient, Float>()
@@ -426,7 +434,12 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
             else -> "no supplement data"
         }
         val note = "Personalized for $sexLbl, ${goals.age}y, ${goals.weightKg.toInt()} kg (${activity.label}) • Food estimates • $suppNote"
-        return DailyVitaminsSummary(items = items, targetNote = note)
+        return DailyVitaminsSummary(
+            items = items,
+            targetNote = note,
+            plantByNutrient = plantTotals,
+            animalByNutrient = animalTotals
+        )
     }
 
     // Navigation / UI helpers

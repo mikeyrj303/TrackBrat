@@ -84,6 +84,9 @@ fun SettingsScreen(
     onSaveGoals: (UserGoals) -> Unit,
     onSetAppTheme: (themeId: String, accent: Int?, accent2: Int?, accent3: Int?) -> Unit = { _, _, _, _ -> },
     onOpenOnboardingCalculator: () -> Unit,
+    // v1.2.1: Settings weight edits now also land in the weight log so the Today
+    // bodyweight card & Trends charts (which read the log, not DataStore) see them
+    onLogWeight: (Float) -> Unit = {},
     onRequestHcPermissions: () -> Unit,
     onSyncHcNow: () -> Unit,
     onOpenHcSettings: () -> Unit,
@@ -93,15 +96,25 @@ fun SettingsScreen(
     val c = TrackBratTokens.colors
 
     // Editable body profile fields
+    // v1.2.1 fix: locale-proof round-trip. "%.1f".format(x) used the system locale —
+    // on comma-decimal locales the fields prefilled as "84,0", the input filter only
+    // allows digits + '.', and toFloatOrNull() then failed → Save silently wrote back
+    // the OLD value (the "measurements don't save" bug). All measurement fields now
+    // format with Locale.US and parse through a comma-tolerant helper.
+    fun parseNumberOrNull(s: String): Float? =
+        s.trim().replace(',', '.').toFloatOrNull()
+
+    fun fmt1(v: Float): String = "%.1f".format(java.util.Locale.US, v)
+
     var sex by remember(goals.sex) { mutableStateOf(BiologicalSex.fromName(goals.sex)) }
     var age by remember(goals.age) { mutableStateOf(goals.age.toString()) }
-    var heightCm by remember(goals.heightCm) { mutableStateOf(goals.heightCm.toInt().toString()) }
-    var weightKg by remember(goals.weightKg) { mutableStateOf("%.1f".format(goals.weightKg)) }
-    var neckCm by remember(goals.neckCm) { mutableStateOf("%.1f".format(goals.neckCm)) }
-    var waistCm by remember(goals.waistCm) { mutableStateOf("%.1f".format(goals.waistCm)) }
-    var hipCm by remember(goals.hipCm) { mutableStateOf("%.1f".format(goals.hipCm)) }
+    var heightCm by remember(goals.heightCm) { mutableStateOf(fmt1(goals.heightCm)) }
+    var weightKg by remember(goals.weightKg) { mutableStateOf(fmt1(goals.weightKg)) }
+    var neckCm by remember(goals.neckCm) { mutableStateOf(fmt1(goals.neckCm)) }
+    var waistCm by remember(goals.waistCm) { mutableStateOf(fmt1(goals.waistCm)) }
+    var hipCm by remember(goals.hipCm) { mutableStateOf(fmt1(goals.hipCm)) }
     var useManualBf by remember(goals.useManualBodyFat) { mutableStateOf(goals.useManualBodyFat) }
-    var bodyFatPct by remember(goals.bodyFatPct) { mutableStateOf("%.1f".format(goals.bodyFatPct)) }
+    var bodyFatPct by remember(goals.bodyFatPct) { mutableStateOf(fmt1(goals.bodyFatPct)) }
     var activity by remember(goals.activityLevel) { mutableStateOf(ActivityLevel.fromName(goals.activityLevel)) }
     var fitnessGoal by remember(goals.fitnessGoal) { mutableStateOf(FitnessGoal.fromName(goals.fitnessGoal)) }
     var autoAdjustWeight by remember(goals.autoAdjustDailyFromWeight) { mutableStateOf(goals.autoAdjustDailyFromWeight) }
@@ -115,7 +128,7 @@ fun SettingsScreen(
     var sugar by remember(goals.sugarGoalG) { mutableStateOf(goals.sugarGoalG.toString()) }
     var sodium by remember(goals.sodiumGoalMg) { mutableStateOf(goals.sodiumGoalMg.toString()) }
     var scoopProtein by remember(goals.defaultScoopProteinG) { mutableStateOf(goals.defaultScoopProteinG.toInt().toString()) }
-    var targetWeight by remember(goals.targetWeightKg) { mutableStateOf("%.1f".format(goals.targetWeightKg)) }
+    var targetWeight by remember(goals.targetWeightKg) { mutableStateOf(fmt1(goals.targetWeightKg)) }
 
     var includeBurn by remember(goals.includeWorkoutBurnInBudget) { mutableStateOf(goals.includeWorkoutBurnInBudget) }
     var autoSyncHc by remember(goals.autoSyncHealthConnect) { mutableStateOf(goals.autoSyncHealthConnect) }
@@ -126,6 +139,8 @@ fun SettingsScreen(
     var customA2 by remember(goals.customAccent2) { mutableStateOf(Integer.toHexString(goals.customAccent2 and 0xFFFFFF).uppercase().padStart(6, '0')) }
     var customA3 by remember(goals.customAccent3) { mutableStateOf(Integer.toHexString(goals.customAccent3 and 0xFFFFFF).uppercase().padStart(6, '0')) }
     var useMetric by remember(goals.useMetricUnits) { mutableStateOf(goals.useMetricUnits) }
+    // v1.2.1: validation feedback for the Save button (bad input used to be silent)
+    var weightSaveError by remember { mutableStateOf<String?>(null) }
     var showSuppStock by remember(goals.showSupplementStockCounter) { mutableStateOf(goals.showSupplementStockCounter) }
     var showTopSummary by remember(goals.showTopNutritionSummary) { mutableStateOf(goals.showTopNutritionSummary) }
     var showWeekStrip by remember(goals.showWeekDayStrip) { mutableStateOf(goals.showWeekDayStrip) }
@@ -142,19 +157,19 @@ fun SettingsScreen(
     var showTrendCharts by remember(goals.showTrendCharts) { mutableStateOf(goals.showTrendCharts) }
 
     fun applyCalculatedTargets() {
-        val h = heightCm.toFloatOrNull() ?: goals.heightCm
-        val w = weightKg.toFloatOrNull() ?: goals.weightKg
+        val h = parseNumberOrNull(heightCm) ?: goals.heightCm
+        val w = parseNumberOrNull(weightKg) ?: goals.weightKg
         val a = age.toIntOrNull() ?: goals.age
         val bf = if (useManualBf) {
-            bodyFatPct.toFloatOrNull()
+            parseNumberOrNull(bodyFatPct)
         } else {
             BodyMetricsCalculator.calculateNavyBodyFatPct(
-                sex, h, neckCm.toFloatOrNull() ?: goals.neckCm, waistCm.toFloatOrNull() ?: goals.waistCm,
-                hipCm.toFloatOrNull() ?: goals.hipCm
+                sex, h, parseNumberOrNull(neckCm) ?: goals.neckCm, parseNumberOrNull(waistCm) ?: goals.waistCm,
+                parseNumberOrNull(hipCm) ?: goals.hipCm
             )
         }
         val t = BodyMetricsCalculator.calculateTargets(sex, a, h, w, bf, activity, fitnessGoal)
-        bodyFatPct = "%.1f".format(t.bodyFatPct)
+        bodyFatPct = fmt1(t.bodyFatPct)
         kcal = t.targetKcal.toString()
         protein = t.proteinG.toString()
         carbs = t.carbsG.toString()
@@ -170,18 +185,18 @@ fun SettingsScreen(
     // before saving. Hand-edited targets stay untouched until the next body
     // change; bodyFatPct is an OUTPUT here (auto Navy formula), not a trigger.
     LaunchedEffect(sex, age, heightCm, weightKg, neckCm, waistCm, hipCm, useManualBf, activity, fitnessGoal) {
-        val h = heightCm.toFloatOrNull() ?: goals.heightCm
-        val w = weightKg.toFloatOrNull() ?: goals.weightKg
+        val h = parseNumberOrNull(heightCm) ?: goals.heightCm
+        val w = parseNumberOrNull(weightKg) ?: goals.weightKg
         val a = age.toIntOrNull() ?: goals.age
-        val bfInput = if (useManualBf) bodyFatPct.toFloatOrNull() else null
+        val bfInput = if (useManualBf) parseNumberOrNull(bodyFatPct) else null
         val navyBf = BodyMetricsCalculator.calculateNavyBodyFatPct(
-            sex, h, neckCm.toFloatOrNull() ?: goals.neckCm, waistCm.toFloatOrNull() ?: goals.waistCm,
-            hipCm.toFloatOrNull() ?: goals.hipCm
+            sex, h, parseNumberOrNull(neckCm) ?: goals.neckCm, parseNumberOrNull(waistCm) ?: goals.waistCm,
+            parseNumberOrNull(hipCm) ?: goals.hipCm
         )
         val bf = bfInput ?: navyBf
         if (h > 0f && w > 0f && a > 0 && bf != null && bf > 0f) {
             val t = BodyMetricsCalculator.calculateTargets(sex, a, h, w, bf, activity, fitnessGoal)
-            if (!useManualBf && navyBf != null) bodyFatPct = "%.1f".format(navyBf)
+            if (!useManualBf && navyBf != null) bodyFatPct = fmt1(navyBf)
             kcal = t.targetKcal.toString()
             protein = t.proteinG.toString()
             carbs = t.carbsG.toString()
@@ -269,8 +284,8 @@ fun SettingsScreen(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(age, { age = it.filter(Char::isDigit) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(heightCm, { heightCm = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Height cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(weightKg, { weightKg = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Weight kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(heightCm, { heightCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Height cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(weightKg, { weightKg = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Weight kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                         }
 
                         ToggleRow(
@@ -283,7 +298,7 @@ fun SettingsScreen(
                         if (useManualBf) {
                             OutlinedTextField(
                                 value = bodyFatPct,
-                                onValueChange = { bodyFatPct = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                onValueChange = { bodyFatPct = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                                 label = { Text("Body Fat (%)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
@@ -291,10 +306,10 @@ fun SettingsScreen(
                             )
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(neckCm, { neckCm = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Neck cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                                OutlinedTextField(waistCm, { waistCm = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Waist cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(neckCm, { neckCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Neck cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(waistCm, { waistCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Waist cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                                 if (sex == BiologicalSex.FEMALE) {
-                                    OutlinedTextField(hipCm, { hipCm = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Hip cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(hipCm, { hipCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Hip cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                                 }
                             }
                         }
@@ -304,10 +319,20 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ActivityLevel.entries.forEach { lvl ->
+                                // v1.2.1 fix: explicit chip colors (same as the sex chips above)
+                                // so unselected chips never render white-on-white on light/OEM themes
                                 FilterChip(
                                     selected = activity == lvl,
                                     onClick = { activity = lvl },
-                                    label = { Text(lvl.label) }
+                                    label = { Text(lvl.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = c.ctaBackground,
+                                    selectedLabelColor = c.ctaContent,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
                                 )
                             }
                         }
@@ -316,10 +341,19 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FitnessGoal.entries.forEach { g ->
+                                // v1.2.1 fix: explicit chip colors (same as the sex chips above)
                                 FilterChip(
                                     selected = fitnessGoal == g,
                                     onClick = { fitnessGoal = g },
-                                    label = { Text(g.label) }
+                                    label = { Text(g.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = c.ctaBackground,
+                                    selectedLabelColor = c.ctaContent,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
                                 )
                             }
                         }
@@ -571,7 +605,7 @@ fun SettingsScreen(
                             OutlinedTextField(sugar, { sugar = it.filter(Char::isDigit) }, label = { Text("Sugar cap g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                             OutlinedTextField(sodium, { sodium = it.filter(Char::isDigit) }, label = { Text("Sodium mg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                         }
-                        OutlinedTextField(targetWeight, { targetWeight = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Goal weight (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(targetWeight, { targetWeight = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Goal weight (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth())
 
                         ToggleRow(
                             title = "Show supplement \"left\" counter",
@@ -603,19 +637,45 @@ fun SettingsScreen(
                         ToggleRow("Daily vitamins & minerals", "Personalized RDA from foods & supplements", showVitaminsCard) { showVitaminsCard = it }
                         ToggleRow("Week & bodyweight charts", "Copper and slate-blue area trend charts", showTrendCharts) { showTrendCharts = it }
 
+                        weightSaveError?.let { msg ->
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.dangerMuted,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                         Button(
                             onClick = {
+                                // v1.2.1: validate the body fields instead of the old
+                                // silent `?: goals.x` fallbacks that made bad input look
+                                // saved while quietly writing the old value back.
+                                val parsedW = parseNumberOrNull(weightKg)
+                                val invalidFields = listOf(
+                                    "Height" to parseNumberOrNull(heightCm),
+                                    "Weight" to parsedW,
+                                    "Neck" to parseNumberOrNull(neckCm),
+                                    "Waist" to parseNumberOrNull(waistCm),
+                                    "Hip" to parseNumberOrNull(hipCm)
+                                ).filter { it.first != "Hip" || sex == BiologicalSex.FEMALE }
+                                    .filter { it.second == null || (it.second ?: 0f) <= 0f }
+                                    .map { it.first }
+                                if (invalidFields.isNotEmpty()) {
+                                    weightSaveError = "Check: ${invalidFields.joinToString()} — needs a number > 0"
+                                    return@Button
+                                }
+                                weightSaveError = null
                                 onSaveGoals(
                                     goals.copy(
                                         sex = sex.name,
                                         age = age.toIntOrNull() ?: goals.age,
-                                        heightCm = heightCm.toFloatOrNull() ?: goals.heightCm,
-                                        weightKg = weightKg.toFloatOrNull() ?: goals.weightKg,
-                                        neckCm = neckCm.toFloatOrNull() ?: goals.neckCm,
-                                        waistCm = waistCm.toFloatOrNull() ?: goals.waistCm,
-                                        hipCm = hipCm.toFloatOrNull() ?: goals.hipCm,
-                                        bodyFatPct = bodyFatPct.toFloatOrNull() ?: goals.bodyFatPct,
+                                        heightCm = parseNumberOrNull(heightCm) ?: goals.heightCm,
+                                        weightKg = parsedW ?: goals.weightKg,
+                                        neckCm = parseNumberOrNull(neckCm) ?: goals.neckCm,
+                                        waistCm = parseNumberOrNull(waistCm) ?: goals.waistCm,
+                                        hipCm = parseNumberOrNull(hipCm) ?: goals.hipCm,
+                                        bodyFatPct = parseNumberOrNull(bodyFatPct) ?: goals.bodyFatPct,
                                         useManualBodyFat = useManualBf,
                                         activityLevel = activity.name,
                                         fitnessGoal = fitnessGoal.name,
@@ -627,8 +687,8 @@ fun SettingsScreen(
                                         waterGoalMl = water.toIntOrNull() ?: goals.waterGoalMl,
                                         sugarGoalG = sugar.toIntOrNull() ?: goals.sugarGoalG,
                                         sodiumGoalMg = sodium.toIntOrNull() ?: goals.sodiumGoalMg,
-                                        defaultScoopProteinG = scoopProtein.toFloatOrNull() ?: goals.defaultScoopProteinG,
-                                        targetWeightKg = targetWeight.toFloatOrNull() ?: goals.targetWeightKg,
+                                        defaultScoopProteinG = parseNumberOrNull(scoopProtein) ?: goals.defaultScoopProteinG,
+                                        targetWeightKg = parseNumberOrNull(targetWeight) ?: goals.targetWeightKg,
                                         includeWorkoutBurnInBudget = includeBurn,
                                         autoSyncHealthConnect = autoSyncHc,
                                         darkThemeEnabled = darkTheme,
@@ -654,6 +714,13 @@ fun SettingsScreen(
                                         showTrendCharts = showTrendCharts
                                     )
                                 )
+                                // v1.2.1: weight edits made here are also written to the
+                                // weight log — the Today BODYWEIGHT card and Trends read
+                                // the log, not DataStore, so without this a Settings edit
+                                // looked like it "never saved".
+                                parsedW?.let { w ->
+                                    if (kotlin.math.abs(w - goals.weightKg) >= 0.05f) onLogWeight(w)
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = c.ctaBackground, contentColor = c.ctaContent),
                             shape = RoundedCornerShape(99.dp),
@@ -858,7 +925,7 @@ private fun AppUpdateCard() {
                             onClick = { checker.installApk(downloadedFile!!) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = c.emerald,
-                                contentColor = Color(0xFF141811)
+                                contentColor = Color(0xFF141811) // v1.2.1: near-black on mid-green emerald reads better in every theme
                             ),
                             shape = RoundedCornerShape(99.dp),
                             modifier = Modifier.weight(1f),
@@ -887,7 +954,7 @@ private fun AppUpdateCard() {
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = c.emerald,
-                                contentColor = Color(0xFF141811)
+                                contentColor = Color(0xFF141811) // v1.2.1: near-black on mid-green emerald reads better in every theme
                             ),
                             shape = RoundedCornerShape(99.dp),
                             modifier = Modifier.weight(1f),

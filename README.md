@@ -75,9 +75,35 @@ The `.env` file is git-ignored, so your key never leaves your machine.
 
 ## 📦 Installing the APK
 
-Download `TrackBrat-v1.2.0-debug.apk` from the [Releases](../../releases) page
+Download `TrackBrat-v1.2.1-debug.apk` from the [Releases](../../releases) page
 and open it on your phone (allow "Install from unknown sources" when prompted).
 Requires Android 8.0+ (minSdk 26).
+
+## 🆕 v1.2.1 — Measurements, Readability & Glass Panels
+
+- **Body measurements now really save** — fixed the locale bug that silently
+  reverted edited height/weight/neck/waist/hip/body-fat values (fields were
+  pre-filled in comma-decimal format but parsed dot-only, so Save wrote the
+  OLD value back); height keeps its decimal fraction; weight edited in
+  Settings is now also written to the weight log so the Today card & Trends
+  charts update immediately; invalid input shows an error instead of failing
+  silently, and the Log Bodyweight dialog validates too
+- **Readability sweep for every theme** — activity & fitness-goal chips get
+  explicit colors (no more white-on-white buttons), the home 7-day strip and
+  diary week selector, chart labels, axis text, and recessed rings/tracks all
+  follow the theme; the Daylight theme's muted text was darkened to a 6.8:1 AA
+  pair; dead code in the theme's on-secondary role fixed
+- **Colour-blind-safe vitamin sources** — the Daily Vitamins & Protein Quality
+  cards now colour plant / animal / supplement contributions with a dedicated
+  Okabe-Ito-derived trio (green / orange / blue) that stays distinguishable
+  under protan, deutan & tritan vision AND re-tunes with every theme
+- **Frosted glass + haze on the vessel panels** — the water bottle panel gets
+  a blue haze glow and frosted-glass sheen; the protein shaker panel gets the
+  same treatment tinted to the protein drink colour, which changes with the
+  theme (copper, blossom pink, neon orange…)
+- **Light themes de-blacked** — hard-coded graphite tracks, plates and discs
+  (meal dial, sugar/sodium rings, macro bars, food placeholder plates) now
+  render as soft neutral grays in light themes instead of glare-black
 
 ## 🆕 v1.2.0 — Themes, Ambiance & Fixes
 

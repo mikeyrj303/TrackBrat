@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 fun AmbientGlow(
     glowColor: Color,
     modifier: Modifier = Modifier,
+    // v1.2.1: default raised from 0.20 → 0.28 so the haze reads as a visible
+    // back-lit aura ("blue haze glow" for the water bottle) instead of a whisper
+    coreAlpha: Float = 0.28f,
     content: @Composable () -> Unit
 ) {
     Box(modifier = modifier) {
@@ -32,7 +35,8 @@ fun AmbientGlow(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            glowColor.copy(alpha = 0.20f),
+                            glowColor.copy(alpha = coreAlpha),
+                            glowColor.copy(alpha = coreAlpha * 0.45f),
                             glowColor.copy(alpha = 0.0f)
                         )
                     )

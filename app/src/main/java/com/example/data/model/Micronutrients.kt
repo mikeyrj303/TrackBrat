@@ -91,7 +91,11 @@ data class DailyVitaminBreakdown(
 
 data class DailyVitaminsSummary(
     val items: List<DailyVitaminBreakdown> = emptyList(),
-    val targetNote: String = ""
+    val targetNote: String = "",
+    // v1.2.1: plant / animal split of the food contribution per nutrient so the
+    // vitamin card can colour the three sources apart (colour-blind-safe trio)
+    val plantByNutrient: Map<VitaminNutrient, Float> = emptyMap(),
+    val animalByNutrient: Map<VitaminNutrient, Float> = emptyMap()
 ) {
     val onTargetCount: Int get() = items.count { it.progress >= 0.8f }
     val avgCoveragePct: Int
@@ -507,4 +511,33 @@ object MicronutrientEngine {
 
     private fun containsAny(text: String, vararg keywords: String): Boolean =
         keywords.any { text.contains(it) }
+
+    /**
+     * v1.2.1: classifies a diary entry's micronutrient contribution as coming
+     * from a plant-based or animal-based food so the vitamins card can show the
+     * plant / animal / supplement split the user asked for.
+     */
+    fun isPlantSource(foodCategory: String, name: String): Boolean {
+        val cat = foodCategory.lowercase()
+        val n = name.lowercase()
+        val animalCats = setOf("meat", "fish", "egg", "dairy")
+        if (cat in animalCats) return false
+        val plantCats = setOf("fruit", "veg", "legume", "grain", "nut", "oil")
+        if (cat in plantCats) return true
+        // heuristics for uncategorized / custom / OFF items
+        val animalWords = listOf(
+            "chicken", "beef", "pork", "steak", "lamb", "turkey", "fish", "salmon", "tuna",
+            "cod", "shrimp", "egg", "milk", "cheese", "yogurt", "yoghurt", "whey", "casein",
+            "collagen", "liver", "bacon", "sausage", "ham", "bison", "seafood", "cottage"
+        )
+        val plantWords = listOf(
+            "tofu", "soy", "tempeh", "lentil", "bean", "chickpea", "pea", "rice", "oat",
+            "quinoa", "broccoli", "spinach", "kale", "apple", "banana", "berry", "orange",
+            "avocado", "almond", "peanut", "seed", "wheat", "bread", "pasta", "potato",
+            "vegetable", "fruit", "vegan", "plant"
+        )
+        if (animalWords.any { n.contains(it) }) return false
+        if (plantWords.any { n.contains(it) }) return true
+        return true // uncategorized default: treat as plant
+    }
 }

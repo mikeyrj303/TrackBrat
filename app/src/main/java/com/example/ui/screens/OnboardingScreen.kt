@@ -60,28 +60,36 @@ fun OnboardingScreen(
 ) {
     val c = TrackBratTokens.colors
 
+    // v1.2.1 fix: locale-proof round-trip — format with Locale.US (a comma-locale
+    // prefill "84,0" previously failed toFloatOrNull and silently fell back to the
+    // DEFAULT 84f, so onboarding edits looked like they never saved) + keep the
+    // height fraction instead of truncating to Int.
+    fun parseNum(s: String): Float? = s.trim().replace(',', '.').toFloatOrNull()
+    fun f1(v: Float): String = "%.1f".format(java.util.Locale.US, v)
+
     var sex by remember { mutableStateOf(BiologicalSex.fromName(existingGoals.sex)) }
     var ageText by remember { mutableStateOf(existingGoals.age.toString()) }
-    var heightText by remember { mutableStateOf(existingGoals.heightCm.toInt().toString()) }
-    var weightText by remember { mutableStateOf("%.1f".format(existingGoals.weightKg)) }
-    var neckText by remember { mutableStateOf("%.1f".format(existingGoals.neckCm)) }
-    var waistText by remember { mutableStateOf("%.1f".format(existingGoals.waistCm)) }
-    var hipText by remember { mutableStateOf("%.1f".format(existingGoals.hipCm)) }
+    var heightText by remember { mutableStateOf(f1(existingGoals.heightCm)) }
+    var weightText by remember { mutableStateOf(f1(existingGoals.weightKg)) }
+    var neckText by remember { mutableStateOf(f1(existingGoals.neckCm)) }
+    var waistText by remember { mutableStateOf(f1(existingGoals.waistCm)) }
+    var hipText by remember { mutableStateOf(f1(existingGoals.hipCm)) }
     var useManualBf by remember { mutableStateOf(existingGoals.useManualBodyFat) }
-    var manualBfText by remember { mutableStateOf("%.1f".format(existingGoals.bodyFatPct)) }
+    var manualBfText by remember { mutableStateOf(f1(existingGoals.bodyFatPct)) }
     var activity by remember { mutableStateOf(ActivityLevel.fromName(existingGoals.activityLevel)) }
     var goal by remember { mutableStateOf(FitnessGoal.fromName(existingGoals.fitnessGoal)) }
     var autoAdjust by remember { mutableStateOf(existingGoals.autoAdjustDailyFromWeight) }
 
-    val age = ageText.toIntOrNull() ?: 26
-    val heightCm = heightText.toFloatOrNull() ?: 178f
-    val weightKg = weightText.toFloatOrNull() ?: 80f
-    val neckCm = neckText.toFloatOrNull() ?: 38f
-    val waistCm = waistText.toFloatOrNull() ?: 84f
-    val hipCm = hipText.toFloatOrNull() ?: 96f
+    // v1.2.1: fall back to the USER'S stored value, not a hard-coded default
+    val age = ageText.toIntOrNull() ?: existingGoals.age
+    val heightCm = parseNum(heightText) ?: existingGoals.heightCm
+    val weightKg = parseNum(weightText) ?: existingGoals.weightKg
+    val neckCm = parseNum(neckText) ?: existingGoals.neckCm
+    val waistCm = parseNum(waistText) ?: existingGoals.waistCm
+    val hipCm = parseNum(hipText) ?: existingGoals.hipCm
 
     val navyBf = BodyMetricsCalculator.calculateNavyBodyFatPct(sex, heightCm, neckCm, waistCm, hipCm)
-    val effectiveBf = if (useManualBf) manualBfText.toFloatOrNull() else navyBf
+    val effectiveBf = if (useManualBf) parseNum(manualBfText) else navyBf
 
     val calculated = BodyMetricsCalculator.calculateTargets(
         sex = sex,
@@ -230,8 +238,8 @@ fun OnboardingScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CalcTextField(ageText, { ageText = it.filter(Char::isDigit) }, "Age", KeyboardType.Number, Modifier.weight(1f))
-                            CalcTextField(heightText, { heightText = it.filter { ch -> ch.isDigit() || ch == '.' } }, "Height (cm)", KeyboardType.Decimal, Modifier.weight(1f))
-                            CalcTextField(weightText, { weightText = it.filter { ch -> ch.isDigit() || ch == '.' } }, "Weight (kg)", KeyboardType.Decimal, Modifier.weight(1f))
+                            CalcTextField(heightText, { heightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, "Height (cm)", KeyboardType.Decimal, Modifier.weight(1f))
+                            CalcTextField(weightText, { weightText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, "Weight (kg)", KeyboardType.Decimal, Modifier.weight(1f))
                         }
                     }
                 }
@@ -276,17 +284,17 @@ fun OnboardingScreen(
                         if (useManualBf) {
                             CalcTextField(
                                 value = manualBfText,
-                                onValueChange = { manualBfText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                onValueChange = { manualBfText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                                 label = "Body Fat (%)",
                                 keyboardType = KeyboardType.Decimal,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CalcTextField(neckText, { neckText = it.filter { ch -> ch.isDigit() || ch == '.' } }, "Neck (cm)", KeyboardType.Decimal, Modifier.weight(1f))
-                                CalcTextField(waistText, { waistText = it.filter { ch -> ch.isDigit() || ch == '.' } }, "Waist (cm)", KeyboardType.Decimal, Modifier.weight(1f))
+                                CalcTextField(neckText, { neckText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, "Neck (cm)", KeyboardType.Decimal, Modifier.weight(1f))
+                                CalcTextField(waistText, { waistText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, "Waist (cm)", KeyboardType.Decimal, Modifier.weight(1f))
                                 if (sex == BiologicalSex.FEMALE) {
-                                    CalcTextField(hipText, { hipText = it.filter { ch -> ch.isDigit() || ch == '.' } }, "Hip (cm)", KeyboardType.Decimal, Modifier.weight(1f))
+                                    CalcTextField(hipText, { hipText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, "Hip (cm)", KeyboardType.Decimal, Modifier.weight(1f))
                                 }
                             }
                         }

@@ -420,7 +420,7 @@ fun AddSupplementDialog(
                         Surface(
                             shape = CircleShape,
                             color = Color(hex),
-                            border = if (active) BorderStroke(2.5.dp, Color.White) else null,
+                            border = if (active) BorderStroke(2.5.dp, MaterialTheme.colorScheme.onBackground) else null,
                             modifier = Modifier
                                 .size(30.dp)
                                 .clickable { selectedColor = hex }
@@ -627,10 +627,15 @@ fun LogWeightDialog(
     onDismiss: () -> Unit,
     onLog: (Float) -> Unit
 ) {
+    // v1.2.1 fix: format with Locale.US so the prefill "80.0" survives the
+    // comma-locale parse below — on de/fr/es locales the old "%.1f".format
+    // prefilled "80,0" and the Save button then silently did NOTHING.
     val initialDisplay = if (currentWeightKg != null) {
-        if (useMetric) "%.1f".format(currentWeightKg) else "%.1f".format(currentWeightKg * 2.20462f)
+        if (useMetric) "%.1f".format(java.util.Locale.US, currentWeightKg)
+        else "%.1f".format(java.util.Locale.US, currentWeightKg * 2.20462f)
     } else ""
     var input by remember { mutableStateOf(initialDisplay) }
+    var inputError by remember { mutableStateOf(false) }
     val unit = if (useMetric) "kg" else "lb"
 
     AlertDialog(
@@ -640,10 +645,17 @@ fun LogWeightDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = input,
-                    onValueChange = { input = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    onValueChange = {
+                        input = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }
+                        inputError = false
+                    },
                     label = { Text("Weight ($unit)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    isError = inputError,
+                    supportingText = if (inputError) {
+                        { Text("Enter a number greater than 15") }
+                    } else null,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
@@ -656,11 +668,15 @@ fun LogWeightDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val v = input.toFloatOrNull()
+                    // v1.2.1: comma-tolerant parse + visible error state (the old
+                    // no-op confirm made edits look like they never saved)
+                    val v = input.replace(',', '.').toFloatOrNull()
                     if (v != null && v > 15f) {
                         val kg = if (useMetric) v else v / 2.20462f
                         onLog(kg)
                         onDismiss()
+                    } else {
+                        inputError = true
                     }
                 },
                 colors = ButtonDefaults.buttonColors(

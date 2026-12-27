@@ -229,12 +229,16 @@ fun ProteinQualityRadarCard(
                         .clip(RoundedCornerShape(99.dp))
                         .background(c.cardElevated)
                 ) {
+                    // v1.2.1: animal / plant split now uses the dedicated colour-blind-safe
+                    // source tokens (orange animal / green plant) instead of the generic
+                    // carbs / emerald accents — distinguishable under protan/deutan/tritan
+                    // vision and re-tuned per theme.
                     if (animalFrac > 0.01f) {
                         Box(
                             modifier = Modifier
                                 .weight(animalFrac)
                                 .height(6.dp)
-                                .background(c.carbs)
+                                .background(c.sourceAnimal)
                         )
                     }
                     if (plantFrac > 0.01f) {
@@ -242,7 +246,7 @@ fun ProteinQualityRadarCard(
                             modifier = Modifier
                                 .weight(plantFrac)
                                 .height(6.dp)
-                                .background(c.emerald)
+                                .background(c.sourcePlant)
                         )
                     }
                 }
@@ -253,14 +257,14 @@ fun ProteinQualityRadarCard(
                 ) {
                     ProteinSourceMiniRow(
                         icon = Icons.Rounded.Egg,
-                        tint = c.carbs,
+                        tint = c.sourceAnimal,
                         label = "Animal",
                         grams = profile.animalProteinG,
                         modifier = Modifier.weight(1f)
                     )
                     ProteinSourceMiniRow(
                         icon = Icons.Rounded.Eco,
-                        tint = c.emerald,
+                        tint = c.sourcePlant,
                         label = "Plant",
                         grams = profile.plantProteinG,
                         modifier = Modifier.weight(1f)
