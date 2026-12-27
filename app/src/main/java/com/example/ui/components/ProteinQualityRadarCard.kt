@@ -80,7 +80,7 @@ fun ProteinQualityRadarCard(
         !hasScores -> c.textMuted
         worstScore >= 1.0f -> c.emerald
         worstScore >= 0.8f -> c.carbs
-        else -> Color(0xFFD96A62)
+        else -> c.dangerMuted
     }
     val verdict = when {
         !hasScores -> "No data yet"
@@ -147,7 +147,7 @@ fun ProteinQualityRadarCard(
                         Icon(
                             imageVector = Icons.Rounded.Biotech,
                             contentDescription = "Amino acid DNA helix",
-                            tint = Color(0xFF424246),
+                            tint = c.cardBorder,
                             modifier = Modifier.size(56.dp)
                         )
                     } else {
@@ -356,14 +356,20 @@ private fun AminoRadarChart(
 ) {
     val textMeasurer = rememberTextMeasurer()
     val c = TrackBratTokens.colors
-    val danger = Color(0xFFD96A62)
+    val danger = c.dangerMuted
+    // v1.2 fix: vertex + score label colors must follow the theme (were hardwired
+    // near-white/near-black, unreadable in the light theme)
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val vertexCore = MaterialTheme.colorScheme.surfaceContainer
 
     Canvas(modifier = modifier) {
         val n = scores.size
         if (n < 3) return@Canvas
+        // Radar spans 0 .. 1.5 of the WHO reference (100% ring at 2/3 radius) —
+        // same scale GymMane uses; scores above 100% genuinely plot beyond the ring.
         val maxVal = 1.5f
         val center = Offset(size.width / 2f, size.height / 2f)
-        val radius = (size.minDimension / 2f) - 24.dp.toPx()
+        val radius = (size.minDimension / 2f) - 26.dp.toPx()
 
         fun pointAt(i: Int, fraction: Float): Offset {
             val angle = -PI.toFloat() / 2f + (2f * PI.toFloat() * i / n)
@@ -396,10 +402,14 @@ private fun AminoRadarChart(
             style = Stroke(width = 1.4.dp.toPx())
         )
 
-        // Amino polygon
+        // Amino polygon — v1.2 fix: the fraction is score/1.5 with NO extra
+        // clamp at 1.0 (the old clamp flattened every score above 100% to the
+        // ring edge while the numeric label still said e.g. 150 — the chart
+        // looked stuck/wrong). Only a 0.03 floor keeps empty axes visible.
         val poly = Path()
         for (i in 0 until n) {
-            val p = pointAt(i, (scores[i] / maxVal).coerceIn(0.05f, 1f) * progress)
+            val frac = (scores[i] / maxVal).coerceIn(0.03f, 1f) * progress
+            val p = pointAt(i, frac)
             if (i == 0) poly.moveTo(p.x, p.y) else poly.lineTo(p.x, p.y)
         }
         poly.close()
@@ -421,9 +431,10 @@ private fun AminoRadarChart(
         // Vertices + labels
         EssentialAminoAcid.entries.forEachIndexed { i, aa ->
             val low = i == limitingIndex && scores[i] < 1f
-            val p = pointAt(i, (scores[i] / maxVal).coerceIn(0.05f, 1f) * progress)
+            val frac = (scores[i] / maxVal).coerceIn(0.03f, 1f) * progress
+            val p = pointAt(i, frac)
             val dotR = if (low) 4.dp.toPx() else 2.8.dp.toPx()
-            drawCircle(Color(0xFF1A1A1D), radius = dotR, center = p)
+            drawCircle(vertexCore, radius = dotR, center = p)
             drawCircle(
                 if (low) danger else toneColor,
                 radius = dotR,
@@ -431,7 +442,7 @@ private fun AminoRadarChart(
                 style = Stroke(width = 1.8.dp.toPx())
             )
 
-            val labelPos = pointAt(i, 1f + 15.dp.toPx() / radius)
+            val labelPos = pointAt(i, 1f + 18.dp.toPx() / radius)
             val m1 = textMeasurer.measure(
                 aa.shortLabel,
                 style = TextStyle(
@@ -443,7 +454,7 @@ private fun AminoRadarChart(
             val m2 = textMeasurer.measure(
                 "${(scores[i] * 100f).roundToInt()}",
                 style = TextStyle(
-                    color = if (low) danger else Color(0xFFD0D0D5),
+                    color = if (low) danger else onSurface,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.ExtraBold
                 )

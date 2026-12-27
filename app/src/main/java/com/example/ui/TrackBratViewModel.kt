@@ -887,6 +887,26 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
             prefs.setDarkTheme(!goals.value.darkThemeEnabled)
         }
     }
+
+    // v1.2: live theme switching — applies instantly, no full goal save needed
+    fun setAppTheme(themeId: String, accent: Int? = null, accent2: Int? = null, accent3: Int? = null) {
+        viewModelScope.launch {
+            prefs.setAppTheme(themeId, accent, accent2, accent3)
+            _toastMessage.value = when (themeId) {
+                "MATTE" -> "Theme: Matte Graphite"
+                "LIGHT" -> "Theme: Daylight"
+                "NEON" -> "Theme: Neon"
+                "BLOSSOM" -> "Theme: Blossom 🌸"
+                "OCEAN" -> "Theme: Ocean"
+                "FOREST" -> "Theme: Forest"
+                "CB_PROTAN" -> "Theme: Protan colour-blind safe"
+                "CB_DEUTAN" -> "Theme: Deutan colour-blind safe"
+                "CB_TRITAN" -> "Theme: Tritan colour-blind safe"
+                "CUSTOM" -> "Theme: Custom accents"
+                else -> "Theme updated"
+            }
+        }
+    }
 }
 
 private data class Quint<A, B, C, D, E>(val first: A, val second: B, val third: C, val fourth: D, val fifth: E)

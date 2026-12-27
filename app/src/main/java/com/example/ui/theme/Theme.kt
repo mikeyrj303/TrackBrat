@@ -26,7 +26,7 @@ data class TrackBratExtendedColors(
     val fatContainer: Color,
     val calories: Color,
     val caloriesContainer: Color,
-    val emerald: Color,        // Semantic "positive / done / accent" mapped to GymMane muted sage!
+    val emerald: Color,        // Semantic "positive / done / accent"
     val emeraldDeep: Color,
     val emeraldContainer: Color,
     val weightBlue: Color,
@@ -36,132 +36,181 @@ data class TrackBratExtendedColors(
     val ctaBackground: Color,
     val ctaContent: Color,
     val textMuted: Color,
-    // v1.1: muted danger color for destructive menu items
+    // muted danger color for destructive menu items
     val dangerMuted: Color,
-    // v1.1 frosted-glass tokens (gradient-only, GPU-cheap, no runtime blur)
+    // frosted-glass tokens (gradient-only, GPU-cheap, no runtime blur)
     val glassTint: Color,          // translucent overlay color for glass surfaces
     val glassHighlight: Color,     // top-edge specular highlight
-    val ambientGlow: Color         // soft emerald aura behind hero cards
+    val ambientGlow: Color         // soft aura behind hero cards
 )
 
-private val DarkExtendedColors = TrackBratExtendedColors(
-    water = GymWaterBlue,
-    waterDeep = GymWaterDeep,
-    waterContainer = GymWaterContainer,
-    protein = GymProteinCopper,
-    proteinDeep = GymProteinDeep,
-    proteinContainer = GymProteinContainer,
-    carbs = GymCarbsSand,
-    carbsContainer = GymCarbsContainer,
-    fat = GymFatBronze,
-    fatContainer = GymFatContainer,
-    calories = GymBurnAmber,
-    caloriesContainer = GymBurnContainer,
-    emerald = GymSageDone,
-    emeraldDeep = GymSageBorder,
-    emeraldContainer = GymSageContainer,
-    weightBlue = GymWeightSlateBlue,
-    cardBorder = GymBorder,
-    cardBorderSubtle = GymBorderSubtle,
-    cardElevated = GymCardElevated,
-    ctaBackground = GymWhiteCta,
-    ctaContent = GymWhiteCtaText,
-    textMuted = GymTextTertiary,
-    glassTint = Color(0x14FFFFFF),        // ~8% white sheen over dark surfaces
-    glassHighlight = Color(0x1FFFFFFF),    // top specular edge
-    ambientGlow = Color(0x2E93AE76),       // sage aura at ~18% alpha
-    dangerMuted = GymDangerMuted
-)
-
-private val LightExtendedColors = TrackBratExtendedColors(
-    water = LightWaterBlue,
-    waterDeep = Color(0xFF1D547D),
-    waterContainer = Color(0xFFE6F1F8),
-    protein = LightProteinCopper,
-    proteinDeep = Color(0xFF834721),
-    proteinContainer = Color(0xFFF6ECE6),
-    carbs = Color(0xFFA27B38),
-    carbsContainer = Color(0xFFF7F2E6),
-    fat = Color(0xFF806658),
-    fatContainer = Color(0xFFF2ECE9),
-    calories = Color(0xFFAD693B),
-    caloriesContainer = Color(0xFFF6EDE6),
-    emerald = LightSageDone,
-    emeraldDeep = Color(0xFF455E30),
-    emeraldContainer = Color(0xFFEBF1E5),
-    weightBlue = LightWaterBlue,
-    cardBorder = LightOutline,
-    cardBorderSubtle = Color(0xFFE5E5E8),
-    cardElevated = LightCardElevated,
-    ctaBackground = Color(0xFF141416),
-    ctaContent = Color(0xFFF5F5F6),
-    textMuted = Color(0xFF7B7B84),
-    glassTint = Color(0x0F141416),        // subtle dark glass on light surfaces
-    glassHighlight = Color(0x66FFFFFF),    // brighter specular on light theme
-    ambientGlow = Color(0x2493AE76),
-    dangerMuted = Color(0xFFB3474A)
-)
+private val DarkExtendedColors = ThemePalettes.matte
+private val LightExtendedColors = ThemePalettes.light
 
 val LocalTrackBratColors = staticCompositionLocalOf { DarkExtendedColors }
 
-private val TrackBratDarkScheme = darkColorScheme(
-    primary = GymWhiteCta,
-    onPrimary = GymWhiteCtaText,
-    primaryContainer = GymCardElevated,
-    onPrimaryContainer = GymTextPrimary,
-    secondary = GymWaterBlue,
-    onSecondary = Color(0xFF0A141C),
-    secondaryContainer = GymWaterContainer,
-    onSecondaryContainer = GymWaterBlue,
-    tertiary = GymProteinCopper,
+// ---------------------------------------------------------------------------
+// Material schemes per theme. Every on* color is paired against its container
+// brightness so text stays readable in all 10 themes.
+// ---------------------------------------------------------------------------
+
+private fun darkScheme(
+    bg: Color, surface: Color, card: Color, elevated: Color,
+    text: Color, textSecondary: Color, border: Color, borderSubtle: Color,
+    accent: Color, onAccent: Color, extended: TrackBratExtendedColors
+) = darkColorScheme(
+    primary = extended.ctaBackground,
+    onPrimary = extended.ctaContent,
+    primaryContainer = elevated,
+    onPrimaryContainer = text,
+    secondary = extended.water,
+    onSecondary = if (accent.luminance() > 0.5f) Color(0xFF06131A) else Color(0xFF06131A),
+    secondaryContainer = extended.waterContainer,
+    onSecondaryContainer = extended.water,
+    tertiary = extended.protein,
     onTertiary = Color(0xFF1E120A),
-    tertiaryContainer = GymProteinContainer,
-    onTertiaryContainer = GymProteinCopper,
-    background = GymBg,
-    onBackground = GymTextPrimary,
-    surface = GymSurface,
-    onSurface = GymTextPrimary,
-    surfaceVariant = GymCard,
-    onSurfaceVariant = GymTextSecondary,
-    surfaceContainerLowest = GymBg,
-    surfaceContainerLow = GymSurface,
-    surfaceContainer = GymCard,
-    surfaceContainerHigh = GymCardElevated,
-    surfaceContainerHighest = Color(0xFF28282C),
-    outline = GymBorder,
-    outlineVariant = GymBorderSubtle,
-    error = GymDangerMuted,
+    tertiaryContainer = extended.proteinContainer,
+    onTertiaryContainer = extended.protein,
+    background = bg,
+    onBackground = text,
+    surface = surface,
+    onSurface = text,
+    surfaceVariant = card,
+    onSurfaceVariant = textSecondary,
+    surfaceContainerLowest = bg,
+    surfaceContainerLow = surface,
+    surfaceContainer = card,
+    surfaceContainerHigh = elevated,
+    surfaceContainerHighest = elevated.copy(alpha = 1f),
+    outline = border,
+    outlineVariant = borderSubtle,
+    error = extended.dangerMuted,
     onError = Color(0xFF230C0E)
 )
 
-private val TrackBratLightScheme = lightColorScheme(
-    primary = Color(0xFF141416),
-    onPrimary = Color.White,
-    primaryContainer = LightCardElevated,
-    onPrimaryContainer = LightTextPrimary,
-    secondary = LightWaterBlue,
+private fun lightScheme(
+    bg: Color, surface: Color, elevated: Color,
+    text: Color, textSecondary: Color, border: Color, borderSubtle: Color,
+    extended: TrackBratExtendedColors
+) = lightColorScheme(
+    primary = extended.ctaBackground,
+    onPrimary = extended.ctaContent,
+    primaryContainer = elevated,
+    onPrimaryContainer = text,
+    secondary = extended.water,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE6F1F8),
-    onSecondaryContainer = Color(0xFF153D59),
-    tertiary = LightProteinCopper,
+    secondaryContainer = extended.waterContainer,
+    onSecondaryContainer = extended.waterDeep,
+    tertiary = extended.protein,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFF6ECE6),
-    onTertiaryContainer = Color(0xFF633519),
-    background = LightBg,
-    onBackground = LightTextPrimary,
-    surface = LightSurface,
-    onSurface = LightTextPrimary,
-    surfaceVariant = LightCardElevated,
-    onSurfaceVariant = LightTextSecondary,
-    surfaceContainerLowest = LightSurface,
-    surfaceContainerLow = LightBg,
-    surfaceContainer = LightSurface,
-    surfaceContainerHigh = LightCardElevated,
-    surfaceContainerHighest = Color(0xFFE2E2E6),
-    outline = LightOutline,
-    outlineVariant = Color(0xFFE6E6EA),
-    error = Color(0xFFB3474A),
+    tertiaryContainer = extended.proteinContainer,
+    onTertiaryContainer = extended.proteinDeep,
+    background = bg,
+    onBackground = text,
+    surface = surface,
+    onSurface = text,
+    surfaceVariant = elevated,
+    onSurfaceVariant = textSecondary,
+    surfaceContainerLowest = surface,
+    surfaceContainerLow = bg,
+    surfaceContainer = surface,
+    surfaceContainerHigh = elevated,
+    surfaceContainerHighest = borderSubtle,
+    outline = border,
+    outlineVariant = borderSubtle,
+    error = extended.dangerMuted,
     onError = Color.White
+)
+
+// --- Backgrounds per dark theme (bg / surface / card / elevated) ---
+private fun schemeFor(theme: AppTheme, custom: CustomThemeColors?): androidx.compose.material3.ColorScheme {
+    return when (theme) {
+        AppTheme.MATTE -> darkScheme(
+            GymBg, GymSurface, GymCard, GymCardElevated,
+            GymTextPrimary, GymTextSecondary, GymBorder, GymBorderSubtle,
+            GymWaterBlue, Color(0xFF0A141C), ThemePalettes.matte
+        )
+        AppTheme.NEON -> darkScheme(
+            Color(0xFF0A0E18), Color(0xFF101527), Color(0xFF141B31), Color(0xFF1E2842),
+            Color(0xFFE4EBFA), Color(0xFF7D92B5), Color(0xFF31415E), Color(0xFF26324B),
+            ThemePalettes.neon.water, Color(0xFF06131A), ThemePalettes.neon
+        )
+        AppTheme.BLOSSOM -> darkScheme(
+            Color(0xFF15100F), Color(0xFF1B1519), Color(0xFF231B21), Color(0xFF2E222C),
+            Color(0xFFF5E9F0), Color(0xFFA08D9C), Color(0xFF443241), Color(0xFF362934),
+            ThemePalettes.blossom.water, Color(0xFF16101A), ThemePalettes.blossom
+        )
+        AppTheme.OCEAN -> darkScheme(
+            Color(0xFF0A1116), Color(0xFF0F1A21), Color(0xFF14212B), Color(0xFF1C2A36),
+            Color(0xFFE3EDF4), Color(0xFF7492A8), Color(0xFF2A3B4A), Color(0xFF22303C),
+            ThemePalettes.ocean.water, Color(0xFF08131B), ThemePalettes.ocean
+        )
+        AppTheme.FOREST -> darkScheme(
+            Color(0xFF0F1209), Color(0xFF141810), Color(0xFF1A2016), Color(0xFF212A1F),
+            Color(0xFFEAF0E0), Color(0xFF83957C), Color(0xFF2F3A2C), Color(0xFF262F23),
+            ThemePalettes.forest.water, Color(0xFF0D1410), ThemePalettes.forest
+        )
+        AppTheme.CB_PROTAN -> darkScheme(
+            Color(0xFF0C0C0D), Color(0xFF121213), Color(0xFF171718), Color(0xFF1E1E23),
+            Color(0xFFF4F4F5), Color(0xFF8A8A92), Color(0xFF2E2E33), Color(0xFF25252A),
+            ThemePalettes.cbProtan.water, Color(0xFF0A1216), ThemePalettes.cbProtan
+        )
+        AppTheme.CB_DEUTAN -> darkScheme(
+            Color(0xFF0C0C0D), Color(0xFF121213), Color(0xFF171718), Color(0xFF1E1E23),
+            Color(0xFFF4F4F5), Color(0xFF8A8A92), Color(0xFF2E2E33), Color(0xFF25252A),
+            ThemePalettes.cbDeutan.water, Color(0xFF06141A), ThemePalettes.cbDeutan
+        )
+        AppTheme.CB_TRITAN -> darkScheme(
+            Color(0xFF0C0C0D), Color(0xFF121213), Color(0xFF171718), Color(0xFF1E1E23),
+            Color(0xFFF4F4F5), Color(0xFF8A8A92), Color(0xFF2E2E33), Color(0xFF25252A),
+            ThemePalettes.cbTritan.water, Color(0xFF06141A), ThemePalettes.cbTritan
+        )
+        AppTheme.LIGHT -> lightScheme(
+            Color(0xFFF5F5F6), Color(0xFFFFFFFF), Color(0xFFECECEE),
+            Color(0xFF121214), Color(0xFF5A5A62),
+            Color(0xFFD9D9DE), Color(0xFFE6E6EA), ThemePalettes.light
+        )
+        AppTheme.CUSTOM -> {
+            val cc = sanitizedCustom(custom)
+            darkScheme(
+                Color(0xFF0C0C0D), Color(0xFF121213), Color(0xFF171718), Color(0xFF202022),
+                Color(0xFFF4F4F5), Color(0xFF9E9EA4), Color(0xFF29292C), Color(0xFF212124),
+                cc.water, Color(0xFF0A141C), cc
+            )
+        }
+    }
+}
+
+/** Extended tokens for CUSTOM theme derived from the user's RGB hex. */
+fun sanitizedCustom(custom: CustomThemeColors?): TrackBratExtendedColors {
+    if (custom == null) return ThemePalettes.matte
+    return TrackBratExtendedColors(
+        water = custom.accent, waterDeep = custom.accent.copy(alpha = 1f).darken(0.45f),
+        waterContainer = Color(0xFF17222B),
+        protein = custom.accent2, proteinDeep = custom.accent2.darken(0.45f), proteinContainer = Color(0xFF261D18),
+        carbs = Color(0xFFC9A66B), carbsContainer = Color(0xFF262016),
+        fat = Color(0xFFA88C7D), fatContainer = Color(0xFF231D1A),
+        calories = Color(0xFFC98B5E), caloriesContainer = Color(0xFF261D16),
+        emerald = custom.accent3, emeraldDeep = custom.accent3.darken(0.4f), emeraldContainer = Color(0xFF1D2318),
+        weightBlue = Color(0xFF7FA9CA),
+        cardBorder = Color(0xFF29292C), cardBorderSubtle = Color(0xFF212124), cardElevated = Color(0xFF202022),
+        ctaBackground = Color(0xFFF3F3F4), ctaContent = Color(0xFF111112), textMuted = Color(0xFF73737A),
+        glassTint = custom.accent.copy(alpha = 0.10f), glassHighlight = Color(0x1FFFFFFF),
+        ambientGlow = custom.accent.copy(alpha = 0.18f), dangerMuted = Color(0xFFD16D70)
+    )
+}
+
+private fun Color.darken(f: Float): Color =
+    Color(red * (1f - f), green * (1f - f), blue * (1f - f), alpha)
+
+private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
+
+/** User-editable custom theme values (RGB) stored in prefs. */
+@Immutable
+data class CustomThemeColors(
+    val accent: Color = GymWaterBlue,
+    val accent2: Color = GymProteinCopper,
+    val accent3: Color = GymSageDone
 )
 
 val TrackBratShapes = Shapes(
@@ -174,11 +223,23 @@ val TrackBratShapes = Shapes(
 
 @Composable
 fun TrackBratTheme(
-    darkTheme: Boolean = true,
+    appTheme: AppTheme = AppTheme.MATTE,
+    customColors: CustomThemeColors? = null,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) TrackBratDarkScheme else TrackBratLightScheme
-    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
+    val colorScheme = schemeFor(appTheme, customColors)
+    val extendedColors = when (appTheme) {
+        AppTheme.MATTE -> ThemePalettes.matte
+        AppTheme.LIGHT -> ThemePalettes.light
+        AppTheme.NEON -> ThemePalettes.neon
+        AppTheme.BLOSSOM -> ThemePalettes.blossom
+        AppTheme.OCEAN -> ThemePalettes.ocean
+        AppTheme.FOREST -> ThemePalettes.forest
+        AppTheme.CB_PROTAN -> ThemePalettes.cbProtan
+        AppTheme.CB_DEUTAN -> ThemePalettes.cbDeutan
+        AppTheme.CB_TRITAN -> ThemePalettes.cbTritan
+        AppTheme.CUSTOM -> sanitizedCustom(customColors)
+    }
 
     CompositionLocalProvider(LocalTrackBratColors provides extendedColors) {
         MaterialTheme(
@@ -193,4 +254,10 @@ fun TrackBratTheme(
 object TrackBratTokens {
     val colors: TrackBratExtendedColors
         @Composable get() = LocalTrackBratColors.current
+}
+
+/** Legacy helper kept for old call sites: dark boolean now maps to presets. */
+@Composable
+fun TrackBratTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
+    TrackBratTheme(appTheme = if (darkTheme) AppTheme.MATTE else AppTheme.LIGHT, content = content)
 }

@@ -54,6 +54,11 @@ data class UserGoals(
     val includeWorkoutBurnInBudget: Boolean = true,
     val autoSyncHealthConnect: Boolean = true,
     val darkThemeEnabled: Boolean = true,
+    // v1.2: full theme engine — preset id + custom RGB accents
+    val appTheme: String = "MATTE",
+    val customAccent: Int = 0xFF6DA8D2.toInt(),
+    val customAccent2: Int = 0xFFD1926A.toInt(),
+    val customAccent3: Int = 0xFF93AE76.toInt(),
     val useMetricUnits: Boolean = true,
     val showSupplementStockCounter: Boolean = false, // Optional per user request!
     val showTopNutritionSummary: Boolean = true,
@@ -136,6 +141,10 @@ class UserPreferencesStore(private val context: Context) {
         val INCLUDE_BURN = booleanPreferencesKey("include_burn")
         val AUTO_SYNC_HC = booleanPreferencesKey("auto_sync_hc")
         val DARK_THEME = booleanPreferencesKey("dark_theme")
+        val APP_THEME = stringPreferencesKey("app_theme")
+        val CUSTOM_ACCENT = intPreferencesKey("custom_accent")
+        val CUSTOM_ACCENT2 = intPreferencesKey("custom_accent2")
+        val CUSTOM_ACCENT3 = intPreferencesKey("custom_accent3")
         val USE_METRIC = booleanPreferencesKey("use_metric")
         val SHOW_SUPP_STOCK = booleanPreferencesKey("show_supp_stock")
         val SHOW_TOP_SUMMARY = booleanPreferencesKey("show_top_summary")
@@ -187,6 +196,10 @@ class UserPreferencesStore(private val context: Context) {
             includeWorkoutBurnInBudget = p[Keys.INCLUDE_BURN] ?: true,
             autoSyncHealthConnect = p[Keys.AUTO_SYNC_HC] ?: true,
             darkThemeEnabled = p[Keys.DARK_THEME] ?: true,
+            appTheme = p[Keys.APP_THEME] ?: "MATTE",
+            customAccent = p[Keys.CUSTOM_ACCENT] ?: 0xFF6DA8D2.toInt(),
+            customAccent2 = p[Keys.CUSTOM_ACCENT2] ?: 0xFFD1926A.toInt(),
+            customAccent3 = p[Keys.CUSTOM_ACCENT3] ?: 0xFF93AE76.toInt(),
             useMetricUnits = p[Keys.USE_METRIC] ?: true,
             showSupplementStockCounter = p[Keys.SHOW_SUPP_STOCK] ?: false,
             showTopNutritionSummary = p[Keys.SHOW_TOP_SUMMARY] ?: true,
@@ -239,6 +252,10 @@ class UserPreferencesStore(private val context: Context) {
             p[Keys.INCLUDE_BURN] = goals.includeWorkoutBurnInBudget
             p[Keys.AUTO_SYNC_HC] = goals.autoSyncHealthConnect
             p[Keys.DARK_THEME] = goals.darkThemeEnabled
+            p[Keys.APP_THEME] = goals.appTheme
+            p[Keys.CUSTOM_ACCENT] = goals.customAccent
+            p[Keys.CUSTOM_ACCENT2] = goals.customAccent2
+            p[Keys.CUSTOM_ACCENT3] = goals.customAccent3
             p[Keys.USE_METRIC] = goals.useMetricUnits
             p[Keys.SHOW_SUPP_STOCK] = goals.showSupplementStockCounter
             p[Keys.SHOW_TOP_SUMMARY] = goals.showTopNutritionSummary
@@ -267,5 +284,15 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setDarkTheme(enabled: Boolean) {
         context.dataStore.edit { p -> p[Keys.DARK_THEME] = enabled }
+    }
+
+    // v1.2: immediate theme switching without waiting for a full goal save
+    suspend fun setAppTheme(themeId: String, accent: Int? = null, accent2: Int? = null, accent3: Int? = null) {
+        context.dataStore.edit { p ->
+            p[Keys.APP_THEME] = themeId
+            if (accent != null) p[Keys.CUSTOM_ACCENT] = accent
+            if (accent2 != null) p[Keys.CUSTOM_ACCENT2] = accent2
+            if (accent3 != null) p[Keys.CUSTOM_ACCENT3] = accent3
+        }
     }
 }

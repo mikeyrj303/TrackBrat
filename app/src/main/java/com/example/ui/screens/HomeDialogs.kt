@@ -40,6 +40,8 @@ import com.example.data.local.SupplementEntity
 import com.example.data.model.MealType
 import com.example.data.model.SupplementTiming
 import com.example.ui.theme.TrackBratTokens
+import com.example.ui.components.StainedGlassDialog
+import com.example.ui.components.GlassActionButton
 
 @Composable
 fun AddWaterDialog(
@@ -63,7 +65,13 @@ fun AddWaterDialog(
                         FilterChip(
                             selected = customMl == ml.toString(),
                             onClick = { customMl = ml.toString() },
-                            label = { Text("${ml}ml") }
+                            label = { Text("${ml}ml") },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = TrackBratTokens.colors.ctaBackground,
+                                selectedLabelColor = TrackBratTokens.colors.ctaContent
+                            )
                         )
                     }
                 }
@@ -133,6 +141,12 @@ fun AddProteinShakeDialog(
                                 kcal = (defaultKcal * s).toInt().toString()
                             },
                             label = { Text("${if (s % 1f == 0f) s.toInt() else s}x") },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = TrackBratTokens.colors.ctaBackground,
+                                selectedLabelColor = TrackBratTokens.colors.ctaContent
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -215,14 +229,15 @@ fun AddSupplementDialog(
 
     val dayLabels = listOf("Mon" to 1, "Tue" to 2, "Wed" to 3, "Thu" to 4, "Fri" to 5, "Sat" to 6, "Sun" to 7)
 
-    AlertDialog(
+    // v1.2: foggy stained-glass dialog surface with polished edges
+    StainedGlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (editing == null) "New Supplement" else "Edit Supplement") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
+        title = if (editing == null) "New Supplement" else "Edit Supplement"
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.verticalScroll(rememberScrollState())
+        ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -253,7 +268,15 @@ fun AddSupplementDialog(
                                         Text("💊 Medicine")
                                     }
                                 }
-                            }
+                            },
+                            // v1.2 fix: explicit colors — glass dialog surface can render
+                            // default chips white-on-white on older devices
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = TrackBratTokens.colors.ctaBackground,
+                                selectedLabelColor = TrackBratTokens.colors.ctaContent
+                            )
                         )
                     }
                 }
@@ -268,7 +291,13 @@ fun AddSupplementDialog(
                         FilterChip(
                             selected = scheduleType == value,
                             onClick = { scheduleType = value },
-                            label = { Text(label) }
+                            label = { Text(label) },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = TrackBratTokens.colors.ctaBackground,
+                                selectedLabelColor = TrackBratTokens.colors.ctaContent
+                            )
                         )
                     }
                 }
@@ -285,6 +314,12 @@ fun AddSupplementDialog(
                                     selectedDays = if (active) selectedDays - dow else selectedDays + dow
                                 },
                                 label = { Text(label) },
+                                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = TrackBratTokens.colors.ctaBackground,
+                                    selectedLabelColor = TrackBratTokens.colors.ctaContent
+                                ),
                                 modifier = Modifier.fillMaxWidth(1f / 7f)
                             )
                         }
@@ -344,7 +379,13 @@ fun AddSupplementDialog(
                         FilterChip(
                             selected = timing == t,
                             onClick = { timing = t },
-                            label = { Text(t.label) }
+                            label = { Text(t.label) },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = TrackBratTokens.colors.ctaBackground,
+                                selectedLabelColor = TrackBratTokens.colors.ctaContent
+                            )
                         )
                     }
                 }
@@ -387,31 +428,34 @@ fun AddSupplementDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (name.isNotBlank()) {
-                        val daysCsv = selectedDays.sorted().joinToString(",")
-                        val interval = intervalText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                        onAdd(
-                            name, dose, timing.name, stock.toIntOrNull() ?: 30, trackStock, selectedColor,
-                            scheduleType, daysCsv, interval,
-                            iconType, waterText.toIntOrNull() ?: 0, nutrientCsv
-                        )
-                        onDismiss()
-                    }
-                },
-                enabled = name.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TrackBratTokens.colors.ctaBackground,
-                    contentColor = TrackBratTokens.colors.ctaContent
+
+            // v1.2: glass action buttons instead of flat Material ones
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassActionButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
                 )
-            ) { Text(if (editing == null) "Add" else "Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
+                GlassActionButton(
+                    text = if (editing == null) "Add Supplement" else "Save Changes",
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            val daysCsv = selectedDays.sorted().joinToString(",")
+                            val interval = intervalText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                            onAdd(
+                                name, dose, timing.name, stock.toIntOrNull() ?: 30, trackStock, selectedColor,
+                                scheduleType, daysCsv, interval,
+                                iconType, waterText.toIntOrNull() ?: 0, nutrientCsv
+                            )
+                            onDismiss()
+                        }
+                    },
+                    filled = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
 
 enum class SupplementIconType { MEDICINE, DRINK }
 
@@ -545,7 +589,13 @@ fun SaveMealComboDialog(
                         FilterChip(
                             selected = mealType == mt,
                             onClick = { mealType = mt },
-                            label = { Text(mt.displayName) }
+                            label = { Text(mt.displayName) },
+                            colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = TrackBratTokens.colors.ctaBackground,
+                                selectedLabelColor = TrackBratTokens.colors.ctaContent
+                            )
                         )
                     }
                 }

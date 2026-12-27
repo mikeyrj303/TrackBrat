@@ -2,7 +2,10 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Verified
@@ -47,6 +51,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -64,7 +70,10 @@ import com.example.data.model.BodyMetricsCalculator
 import com.example.data.model.FitnessGoal
 import com.example.data.prefs.UserGoals
 import com.example.data.update.AppUpdateChecker
+import com.example.ui.theme.AppTheme
 import com.example.ui.theme.TrackBratTokens
+import com.example.ui.theme.TrackBratTheme
+import com.example.ui.theme.CustomThemeColors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -73,6 +82,7 @@ fun SettingsScreen(
     hcStatus: HealthConnectStatus,
     onBack: () -> Unit,
     onSaveGoals: (UserGoals) -> Unit,
+    onSetAppTheme: (themeId: String, accent: Int?, accent2: Int?, accent3: Int?) -> Unit = { _, _, _, _ -> },
     onOpenOnboardingCalculator: () -> Unit,
     onRequestHcPermissions: () -> Unit,
     onSyncHcNow: () -> Unit,
@@ -110,6 +120,11 @@ fun SettingsScreen(
     var includeBurn by remember(goals.includeWorkoutBurnInBudget) { mutableStateOf(goals.includeWorkoutBurnInBudget) }
     var autoSyncHc by remember(goals.autoSyncHealthConnect) { mutableStateOf(goals.autoSyncHealthConnect) }
     var darkTheme by remember(goals.darkThemeEnabled) { mutableStateOf(goals.darkThemeEnabled) }
+    // v1.2: selected theme preset + custom accent hex fields
+    var selectedTheme by remember(goals.appTheme) { mutableStateOf(AppTheme.entries.firstOrNull { it.name == goals.appTheme } ?: AppTheme.MATTE) }
+    var customA1 by remember(goals.customAccent) { mutableStateOf(Integer.toHexString(goals.customAccent and 0xFFFFFF).uppercase().padStart(6, '0')) }
+    var customA2 by remember(goals.customAccent2) { mutableStateOf(Integer.toHexString(goals.customAccent2 and 0xFFFFFF).uppercase().padStart(6, '0')) }
+    var customA3 by remember(goals.customAccent3) { mutableStateOf(Integer.toHexString(goals.customAccent3 and 0xFFFFFF).uppercase().padStart(6, '0')) }
     var useMetric by remember(goals.useMetricUnits) { mutableStateOf(goals.useMetricUnits) }
     var showSuppStock by remember(goals.showSupplementStockCounter) { mutableStateOf(goals.showSupplementStockCounter) }
     var showTopSummary by remember(goals.showTopNutritionSummary) { mutableStateOf(goals.showTopNutritionSummary) }
@@ -147,6 +162,34 @@ fun SettingsScreen(
         water = t.waterMl.toString()
         sugar = t.sugarLimitG.toString()
         sodium = t.sodiumLimitMg.toString()
+    }
+
+    // v1.2: LIVE recalculation — as soon as any body value changes (sex, age,
+    // height, weight, measurements, activity, goal, manual BF) the daily
+    // requirement fields update instantly so the user sees the catered result
+    // before saving. Hand-edited targets stay untouched until the next body
+    // change; bodyFatPct is an OUTPUT here (auto Navy formula), not a trigger.
+    LaunchedEffect(sex, age, heightCm, weightKg, neckCm, waistCm, hipCm, useManualBf, activity, fitnessGoal) {
+        val h = heightCm.toFloatOrNull() ?: goals.heightCm
+        val w = weightKg.toFloatOrNull() ?: goals.weightKg
+        val a = age.toIntOrNull() ?: goals.age
+        val bfInput = if (useManualBf) bodyFatPct.toFloatOrNull() else null
+        val navyBf = BodyMetricsCalculator.calculateNavyBodyFatPct(
+            sex, h, neckCm.toFloatOrNull() ?: goals.neckCm, waistCm.toFloatOrNull() ?: goals.waistCm,
+            hipCm.toFloatOrNull() ?: goals.hipCm
+        )
+        val bf = bfInput ?: navyBf
+        if (h > 0f && w > 0f && a > 0 && bf != null && bf > 0f) {
+            val t = BodyMetricsCalculator.calculateTargets(sex, a, h, w, bf, activity, fitnessGoal)
+            if (!useManualBf && navyBf != null) bodyFatPct = "%.1f".format(navyBf)
+            kcal = t.targetKcal.toString()
+            protein = t.proteinG.toString()
+            carbs = t.carbsG.toString()
+            fat = t.fatG.toString()
+            water = t.waterMl.toString()
+            sugar = t.sugarLimitG.toString()
+            sodium = t.sodiumLimitMg.toString()
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -205,13 +248,19 @@ fun SettingsScreen(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BiologicalSex.entries.forEach { s ->
+                                // v1.2 fix: explicit chip colors so unselected chips never
+                                // render white-on-white on older OEM themes
                                 FilterChip(
                                     selected = sex == s,
                                     onClick = { sex = s },
                                     label = { Text(s.label) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = c.ctaBackground,
-                                        selectedLabelColor = c.ctaContent
+                                        selectedLabelColor = c.ctaContent,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
                                     ),
                                     modifier = Modifier.weight(1f)
                                 )
@@ -293,6 +342,141 @@ fun SettingsScreen(
                             checked = autoAdjustWeight,
                             onCheckedChange = { autoAdjustWeight = it }
                         )
+                    }
+                }
+            }
+
+            // v1.2: THEME picker card — frosted-glass preview tiles, tap to apply
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, c.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            "THEME & AMBIANCE",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "Tap a theme to apply it instantly. Colour-blind-safe sets keep accents distinguishable; text contrast is re-checked for every preset.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textMuted
+                        )
+                        AppTheme.entries.forEach { theme ->
+                            val active = selectedTheme == theme
+                            // per-theme preview swatches (custom row uses the hex fields)
+                            val p1 = if (theme == AppTheme.CUSTOM) parseHex(customA1) ?: goals.customAccent else themePreviewAccent(theme).first
+                            val p2 = if (theme == AppTheme.CUSTOM) parseHex(customA2) ?: goals.customAccent2 else themePreviewAccent(theme).second
+                            val p3 = if (theme == AppTheme.CUSTOM) parseHex(customA3) ?: goals.customAccent3 else themePreviewAccent(theme).third
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (active) c.glassTint else MaterialTheme.colorScheme.surfaceContainer,
+                                border = BorderStroke(1.dp, if (active) c.water else c.cardBorderSubtle),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        selectedTheme = theme
+                                        if (theme == AppTheme.CUSTOM) {
+                                            onSetAppTheme(
+                                                "CUSTOM",
+                                                parseHex(customA1) ?: goals.customAccent,
+                                                parseHex(customA2) ?: goals.customAccent2,
+                                                parseHex(customA3) ?: goals.customAccent3
+                                            )
+                                        } else {
+                                            onSetAppTheme(theme.name, null, null, null)
+                                        }
+                                    }
+                                    .testTag("theme_option_${theme.name}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    // mini frosted-glass preview swatch: the three accents
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        listOf(p1, p2, p3).forEach { colorHex ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .background(
+                                                        Brush.linearGradient(
+                                                            colors = listOf(Color(colorHex).copy(alpha = 0.9f), Color(colorHex).copy(alpha = 0.35f))
+                                                        ),
+                                                        RoundedCornerShape(5.dp)
+                                                    )
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            theme.label,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                        if (theme.cbSafe) {
+                                            Text(
+                                                "Okabe-Ito derived accents",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = c.textMuted
+                                            )
+                                        }
+                                    }
+                                    if (active) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Active theme",
+                                            tint = c.water,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (selectedTheme == AppTheme.CUSTOM) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = customA1,
+                                    onValueChange = { customA1 = it.take(6).filter { ch -> ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F' }.uppercase() },
+                                    label = { Text("Water hex") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = customA2,
+                                    onValueChange = { customA2 = it.take(6).filter { ch -> ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F' }.uppercase() },
+                                    label = { Text("Protein hex") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = customA3,
+                                    onValueChange = { customA3 = it.take(6).filter { ch -> ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F' }.uppercase() },
+                                    label = { Text("Emerald hex") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    onSetAppTheme(
+                                        "CUSTOM",
+                                        parseHex(customA1) ?: goals.customAccent,
+                                        parseHex(customA2) ?: goals.customAccent2,
+                                        parseHex(customA3) ?: goals.customAccent3
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = c.ctaBackground, contentColor = c.ctaContent),
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Apply custom accents") }
+                        }
                     }
                 }
             }
@@ -448,6 +632,11 @@ fun SettingsScreen(
                                         includeWorkoutBurnInBudget = includeBurn,
                                         autoSyncHealthConnect = autoSyncHc,
                                         darkThemeEnabled = darkTheme,
+                                        // v1.2: theme + custom accents now persist through Save too
+                                        appTheme = selectedTheme.name,
+                                        customAccent = parseHex(customA1) ?: goals.customAccent,
+                                        customAccent2 = parseHex(customA2) ?: goals.customAccent2,
+                                        customAccent3 = parseHex(customA3) ?: goals.customAccent3,
                                         useMetricUnits = useMetric,
                                         showSupplementStockCounter = showSuppStock,
                                         showTopNutritionSummary = showTopSummary,
@@ -473,7 +662,7 @@ fun SettingsScreen(
                                 .height(52.dp)
                                 .testTag("save_goals_button")
                         ) {
-                            Text("Save Preferences", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                            Text("Save Everything (Body, Targets, Theme)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                         }
                     }
                 }
@@ -740,4 +929,28 @@ private fun ToggleRow(
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+// v1.2 helpers: hex parsing + per-theme preview accent triplets for the picker
+private fun parseHex(hex: String): Int? {
+    val cleaned = hex.trim().removePrefix("#")
+    if (cleaned.length == 6 && cleaned.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }) {
+        return ("FF$cleaned").toLong(16).toInt()
+    }
+    return null
+}
+
+private data class AccentTriple(val first: Int, val second: Int, val third: Int)
+
+private fun themePreviewAccent(theme: AppTheme): AccentTriple = when (theme) {
+    AppTheme.MATTE -> AccentTriple(0xFF6DA8D2.toInt(), 0xFFD1926A.toInt(), 0xFF93AE76.toInt())
+    AppTheme.LIGHT -> AccentTriple(0xFF2E78AD.toInt(), 0xFFB56B3E.toInt(), 0xFF5E7C44.toInt())
+    AppTheme.NEON -> AccentTriple(0xFF37D5FF.toInt(), 0xFFFF9F45.toInt(), 0xFF3DFD9B.toInt())
+    AppTheme.BLOSSOM -> AccentTriple(0xFF7C9FD8.toInt(), 0xFFE58BB0.toInt(), 0xFF9FD0B0.toInt())
+    AppTheme.OCEAN -> AccentTriple(0xFF5AB8E8.toInt(), 0xFFE0A36C.toInt(), 0xFF6FD3C1.toInt())
+    AppTheme.FOREST -> AccentTriple(0xFF6FAEC5.toInt(), 0xFFC08D57.toInt(), 0xFF7FA96B.toInt())
+    AppTheme.CB_PROTAN -> AccentTriple(0xFF56B4E9.toInt(), 0xFFF5A461.toInt(), 0xFFB7A7D8.toInt())
+    AppTheme.CB_DEUTAN -> AccentTriple(0xFF00A0D8.toInt(), 0xFFF0A46B.toInt(), 0xFF9DA7D8.toInt())
+    AppTheme.CB_TRITAN -> AccentTriple(0xFF00728F.toInt(), 0xFFB98C69.toInt(), 0xFFC9C9B2.toInt())
+    AppTheme.CUSTOM -> AccentTriple(0xFF6DA8D2.toInt(), 0xFFD1926A.toInt(), 0xFF93AE76.toInt())
 }

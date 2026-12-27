@@ -12,7 +12,7 @@ Dark, minimalist, glassmorphic. Fast, offline-first, privacy-respecting.
 
 ## ✨ Features
 
-- **Today screen** — animated water & protein shake tiles, total nutrition hero, daily vitamins card, protein quality radar
+- **Today screen** — animated water & protein shake tiles with ambient back-lighting, total nutrition hero, daily vitamins card, protein quality radar
 - **Food search** — searches Open Food Facts (100k+ foods) with a bundled offline catalog of common foods
 - **Barcode scanning** — point your camera at any product barcode to log it instantly
 - **Diary** — meal-by-meal food journal with macros and micronutrients, correct energy-balance banner (Goal + Burn − Eaten = Left)
@@ -20,7 +20,7 @@ Dark, minimalist, glassmorphic. Fast, offline-first, privacy-respecting.
 - **Protein profile** — protein quality radar (per-amino-acid coverage) and supplement tracking
 - **Health Connect** — reads workouts, calories burned, and body weight; writes nutrition, hydration, and weight entries back (only with your permission); bulk 30-day history backfill on first sync
 - **Offline-first** — everything is stored locally (Room database + DataStore); no account needed, no data leaves your device except Open Food Facts lookups; food photos are cached for offline display
-- **Dark glass UI** — matte black surfaces, translucent glass sheen, ambient emerald glow, clean typography
+- **Theme engine (v1.2)** — 10 themes: Matte Graphite, Daylight, Neon, Blossom 🌸, Ocean, Forest, 3 colour-blind-safe sets (protan / deutan / tritan) and a fully custom 3-accent theme; applied instantly from Settings with frosted-glass preview tiles
 - **In-app updates** — Settings → App Updates checks this repo's GitHub releases, downloads the APK and prompts to install (or opens the release page)
 
 ## 🌿 Supplements (v1.1.0)
@@ -32,10 +32,12 @@ Dark, minimalist, glassmorphic. Fast, offline-first, privacy-respecting.
 - **Consumed look** — taken supplements fade out and their name is crossed off
 - **Editable & removable** — long-press any supplement (including the defaults) to edit or remove it
 
-## 📸 Screenshot
+## 📸 Screenshots
 
 <div align="center">
-<img src="public/assets/aistudio/Screenshot_2026-12-26-15-41-28-923_com.gymmane.app_cd32ee38.jpg" width="280" alt="TrackBrat Today screen" />
+<img src="public/assets/aistudio/IMG_20261227_181141.jpg" width="280" alt="TrackBrat Today screen" />
+<img src="public/assets/aistudio/IMG_20261227_181151.jpg" width="280" alt="Water, protein shaker & supplements tiles" />
+<img src="public/assets/aistudio/IMG_20261227_181211.jpg" width="280" alt="Supplements checklist" />
 </div>
 
 ## 🔧 Building from source
@@ -73,9 +75,20 @@ The `.env` file is git-ignored, so your key never leaves your machine.
 
 ## 📦 Installing the APK
 
-Download `TrackBrat-v1.0.0-debug.apk` from the [Releases](../../releases) page
+Download `TrackBrat-v1.2.0-debug.apk` from the [Releases](../../releases) page
 and open it on your phone (allow "Install from unknown sources" when prompted).
 Requires Android 8.0+ (minSdk 26).
+
+## 🆕 v1.2.0 — Themes, Ambiance & Fixes
+
+- **Theme engine** — 10 themes (Matte Graphite, Daylight, Neon, Blossom 🌸, Ocean, Forest, 3 colour-blind-safe sets, Custom 3-accent) applied instantly from Settings with frosted-glass preview tiles; every preset is contrast-checked so text stays readable
+- **Ambiance lighting** — shuttle-blue backlight behind the water bottle and light-orange behind the protein shaker, with clean card edges
+- **Foggy stained-glass supplement dialog** — the add/edit supplement page is now a polished glass card
+- **Frosted-glass supplement popup** — long-press a supplement for a rounded glass box with Edit and Delete
+- **Sticky meal category** — adding food to Dinner keeps you on Dinner instead of snapping back to Lunch
+- **Protein quality radar fixed** — scores above 100% now plot correctly on the 0–150% scale and the chart follows the active theme
+- **Settings that actually save** — one "Save Everything" button persists body profile, targets and theme; daily requirements recompute live as body values change
+- **Contrast fixes** — snackbar, chips and dialogs now use explicit colors (no more white-on-white on older devices)
 
 ## 🤝 License
 

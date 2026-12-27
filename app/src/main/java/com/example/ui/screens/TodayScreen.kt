@@ -50,19 +50,18 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,7 +149,9 @@ fun TodayScreen(
     modifier: Modifier = Modifier
 ) {
     val c = TrackBratTokens.colors
-    var activeMeal by remember { mutableStateOf(MealType.LUNCH) }
+    // v1.2 fix: keep the chosen meal category across dialog/refresh/recomposition
+    // (was plain remember — reset to LUNCH after adding food to another category)
+    var activeMeal by rememberSaveable { mutableStateOf(MealType.LUNCH) }
     var sortSupplementsByTime by remember { mutableStateOf(false) }
 
     val mealEntries = state.diaryEntries.filter { it.mealType == activeMeal.name }
@@ -567,13 +568,14 @@ fun TodayScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (state.goals.showWaterCard) {
-                        // WATER Bottle Card
+                        // WATER Bottle Card — v1.2: shuttle-blue ambient backlight
+                        com.example.ui.components.AmbientGlow(glowColor = c.water, modifier = Modifier.weight(1f)) {
                         Surface(
                             shape = RoundedCornerShape(26.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(1.dp, c.cardBorder),
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .clip(RoundedCornerShape(26.dp))
                                 .testTag("water_wave_tile")
                                 .clickable { onQuickAddWater(250) }
@@ -657,16 +659,18 @@ fun TodayScreen(
                         )
                     }
                         }
+                        } // AmbientGlow water
                     }
 
                     if (state.goals.showProteinCard) {
-                        // PROTEIN Shaker Card
+                        // PROTEIN Shaker Card — v1.2: light-orange ambient backlight
+                        com.example.ui.components.AmbientGlow(glowColor = c.calories, modifier = Modifier.weight(1f)) {
                         Surface(
                             shape = RoundedCornerShape(26.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(1.dp, c.cardBorder),
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .clip(RoundedCornerShape(26.dp))
                                 .testTag("shake_wave_tile")
                                 .clickable { onQuickAddShake() }
@@ -744,6 +748,7 @@ fun TodayScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         }
+                        } // AmbientGlow protein
                     }
                 }
             }
@@ -1290,18 +1295,24 @@ private fun SupplementsSectionCard(
                         }
                     }
 
-                    // v1.1: long-press menu — edit or remove (defaults included)
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            onClick = { menuOpen = false; onEdit(supp) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Remove", color = c.dangerMuted) },
-                            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp), tint = c.dangerMuted) },
-                            onClick = { menuOpen = false; onDelete(supp) }
-                        )
+                    // v1.2: long-press opens a frosted-glass popup card (edit/delete)
+                    // instead of the old flat dropdown menu
+                    if (menuOpen) {
+                        androidx.compose.ui.window.Popup(
+                            alignment = Alignment.Center,
+                            onDismissRequest = { menuOpen = false },
+                            properties = androidx.compose.ui.window.PopupProperties(
+                                focusable = true,
+                                dismissOnClickOutside = true
+                            )
+                        ) {
+                            com.example.ui.components.GlassPopupCard(
+                                title = supp.name,
+                                accentColor = Color(supp.colorHex),
+                                onEdit = { menuOpen = false; onEdit(supp) },
+                                onDelete = { menuOpen = false; onDelete(supp) }
+                            )
+                        }
                     }
                 }
             }

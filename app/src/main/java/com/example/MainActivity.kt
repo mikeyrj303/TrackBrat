@@ -37,6 +37,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -84,6 +85,8 @@ import com.example.ui.screens.SaveMealComboDialog
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayScreen
 import com.example.ui.screens.TrendsScreen
+import com.example.ui.theme.AppTheme
+import com.example.ui.theme.CustomThemeColors
 import com.example.ui.theme.TrackBratTheme
 import com.example.ui.theme.TrackBratTokens
 
@@ -122,7 +125,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: TrackBratViewModel = viewModel()
             val goals by vm.goals.collectAsStateWithLifecycle()
-            TrackBratTheme(darkTheme = goals.darkThemeEnabled) {
+            val appTheme = remember(goals.appTheme) { AppTheme.entries.firstOrNull { it.name == goals.appTheme } ?: AppTheme.MATTE }
+            val customColors = remember(goals.customAccent, goals.customAccent2, goals.customAccent3) {
+                CustomThemeColors(
+                    accent = Color(goals.customAccent),
+                    accent2 = Color(goals.customAccent2),
+                    accent3 = Color(goals.customAccent3)
+                )
+            }
+            TrackBratTheme(appTheme = appTheme, customColors = customColors) {
                 TrackBratApp(vm = vm)
             }
         }
@@ -245,7 +256,23 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                // v1.2 fix: explicit snackbar colors — on older devices the
+                // default M3 snackbar came out white-on-white; force the dark
+                // container + light text (or inverse on light theme)
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = if (dailyState.goals.appTheme != "LIGHT") {
+                            Color(0xFF202022)
+                        } else {
+                            Color(0xFF2A2A2E)
+                        },
+                        contentColor = Color(0xFFF4F4F5),
+                        actionColor = TrackBratTokens.colors.water
+                    )
+                }
+            },
             floatingActionButton = {
                 if (showChrome && currentRoute != Routes.TODAY) {
                     FloatingActionButton(
@@ -482,6 +509,9 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                                 onSaveGoals = {
                                     vm.updateGoals(it)
                                     navController.popBackStack()
+                                },
+                                onSetAppTheme = { themeId, a1, a2, a3 ->
+                                    vm.setAppTheme(themeId, a1, a2, a3)
                                 },
                                 onOpenOnboardingCalculator = { forceShowOnboarding = true },
                                 onRequestHcPermissions = {
