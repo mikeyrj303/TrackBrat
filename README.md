@@ -81,20 +81,11 @@ Download `TrackBrat-v1.3.0-debug.apk` from the [Releases](../../releases) page
 and open it on your phone (allow "Install from unknown sources" when prompted).
 Requires Android 8.0+ (minSdk 26).
 
-> **⚠️ One-time reinstall for v1.3.0.** Releases up to v1.2.1 were signed with a
-> debug key that only existed on the machine that built them and was never added to
-> this repository. From v1.3.0 on, the debug keystore ships in the repo
-> (`debug.keystore`, credentials `android` / `androiddebugkey`) so every build shares
-> one signature and the in-app updater can install over an existing copy. Because
-> Android refuses to install an APK signed with a different key over an installed app,
-> the **first** move to v1.3.0 needs a manual step:
->
-> 1. Export a backup first if you can (Settings → Backup everything) — or rely on
->    Health Connect, which keeps the nutrition, hydration and weigh-in records the app
->    wrote and can re-import them (Settings → Import from other apps → Health Connect).
-> 2. Uninstall the old TrackBrat, then install `TrackBrat-v1.3.0-debug.apk`.
->
-> Future updates install over v1.3.0 normally.
+All releases share one signing key, and since v1.3.0 the `debug.keystore` file ships
+in the repository (credentials `android` / `androiddebugkey`) so builds from any
+machine produce interchangeable APKs. `TrackBrat-v1.3.0-debug.apk` therefore installs
+**directly over** an existing TrackBrat install — no uninstall needed — including via
+Settings → App Updates inside the app.
 
 ## 🆕 v1.3.0 — Weigh-in Rules, Fullscreen History & Backups
 
