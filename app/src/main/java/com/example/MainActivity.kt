@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -39,13 +40,17 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +80,15 @@ import com.example.ui.screens.AddSupplementDialog
 import com.example.ui.screens.AddWaterDialog
 import com.example.ui.screens.BarcodeScannerScreen
 import com.example.ui.screens.CreateCustomFoodDialog
+import com.example.data.backup.DateOrder
+import com.example.data.backup.RestoreSelection
+import com.example.ui.screens.BackupRestoreCard
+import com.example.ui.screens.DiaryCsvOptionsDialog
+import com.example.ui.screens.HealthConnectImportDialog
+import com.example.ui.screens.HistoryFullscreenSheet
+import com.example.ui.screens.HistoryMetric
+import com.example.ui.screens.RestoreOptionsDialog
+import com.example.ui.screens.WeightCsvOptionsDialog
 import com.example.ui.screens.DiaryScreen
 import com.example.ui.screens.FoodDetailBottomSheet
 import com.example.ui.screens.FoodSearchScreen
@@ -89,6 +103,7 @@ import com.example.ui.theme.AppTheme
 import com.example.ui.theme.CustomThemeColors
 import com.example.ui.theme.TrackBratTheme
 import com.example.ui.theme.TrackBratTokens
+import kotlinx.coroutines.launch
 
 private object Routes {
     const val TODAY = "today"
@@ -100,6 +115,9 @@ private object Routes {
     const val SETTINGS = "settings"
     const val ONBOARDING = "onboarding"
 }
+
+/** v1.3.0: which import flow is waiting for a picked file. */
+private enum class PendingImport { BACKUP, WEIGHT, DIARY }
 
 private data class NavTab(
     val route: String,
@@ -159,15 +177,30 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
     val trendSummaries by vm.trendSummaries.collectAsStateWithLifecycle()
     val trendRangeDays by vm.trendRangeDays.collectAsStateWithLifecycle()
     val weightLogs by vm.weightLogs.collectAsStateWithLifecycle()
+    val allDaySummaries by vm.allDaySummaries.collectAsStateWithLifecycle()
     val hcStatus by vm.hcStatus.collectAsStateWithLifecycle()
     val toastMessage by vm.toastMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var forceShowOnboarding by remember { mutableStateOf(false) }
 
+    val toastAction by vm.toastAction.collectAsStateWithLifecycle()
+    val toastActionLabel by vm.toastActionLabel.collectAsStateWithLifecycle()
+    // v1.3.0: snackbars may carry an action (e.g. Undo after a mis-tapped drink)
     LaunchedEffect(toastMessage) {
         toastMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val action = toastAction
+            val label = toastActionLabel
+            val result = if (action != null && label != null) {
+                snackbarHostState.showSnackbar(
+                    message = msg,
+                    actionLabel = label,
+                    duration = SnackbarDuration.Short
+                )
+            } else {
+                snackbarHostState.showSnackbar(msg)
+            }
+            if (result == SnackbarResult.ActionPerformed) action?.invoke()
             vm.clearToast()
         }
     }
@@ -227,9 +260,76 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
     var saveMealInitialType by remember { mutableStateOf(MealType.LUNCH) }
     var showWeightDialog by remember { mutableStateOf(false) }
     var showCreateCustomDialog by remember { mutableStateOf(false) }
+    // v1.3.0: fullscreen history sheet (null = closed)
+    var historyMetric by remember { mutableStateOf<HistoryMetric?>(null) }
+    // v1.3.0: backup / restore / import flows
+    var showRestoreOptions by remember { mutableStateOf(false) }
+    var showWeightCsvOptions by remember { mutableStateOf(false) }
+    var showDiaryCsvOptions by remember { mutableStateOf(false) }
+    var showHcImport by remember { mutableStateOf(false) }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let { vm.exportBackup(it) }
+    }
+    val createWeightCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { vm.exportWeightCsv(it) }
+    }
+    val createDiaryCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { vm.exportDiaryCsv(it) }
+    }
+    var pendingCsvImport by remember { mutableStateOf<PendingImport?>(null) }
+    var pendingRestoreSelection by remember { mutableStateOf(RestoreSelection()) }
+    var pendingDateOrder by remember { mutableStateOf(DateOrder.AUTO) }
+    var pendingPreferPounds by remember { mutableStateOf<Boolean?>(null) }
+    var pendingSourceLabel by remember { mutableStateOf("CSV import") }
+    val openDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        when (pendingCsvImport) {
+            PendingImport.BACKUP -> uri?.let { vm.restoreBackup(it, pendingRestoreSelection) }
+            PendingImport.WEIGHT -> uri?.let { vm.importWeightCsv(it, pendingDateOrder, pendingPreferPounds) }
+            PendingImport.DIARY -> uri?.let { vm.importDiaryCsv(it, pendingDateOrder, pendingSourceLabel) }
+            null -> Unit
+        }
+        pendingCsvImport = null
+    }
+    val stamp = remember { java.time.LocalDate.now().toString() }
 
     val showChrome = currentRoute in setOf(Routes.TODAY, Routes.DIARY, Routes.TRENDS, Routes.FOODS)
     val c = TrackBratTokens.colors
+    val scope = rememberCoroutineScope()
+
+    // v1.3.0: every tab owns its list state so the tab bar can always bring a page back
+    // to the top — tapping the current tab scrolls it up, switching to a tab lands at
+    // the top, and the Diary tab always opens on today.
+    val todayListState = rememberLazyListState()
+    val diaryListState = rememberLazyListState()
+    val trendsListState = rememberLazyListState()
+    val foodsListState = rememberLazyListState()
+
+    fun scrollTabToTop(route: String) {
+        val state = when (route) {
+            Routes.TODAY -> todayListState
+            Routes.DIARY -> diaryListState
+            Routes.TRENDS -> trendsListState
+            else -> foodsListState
+        }
+        scope.launch { state.scrollToItem(0) }
+    }
+
+    fun navigateToTab(route: String) {
+        if (route == Routes.DIARY) vm.selectToday()
+        if (currentRoute == route) {
+            scrollTabToTop(route)
+            return
+        }
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+        scrollTabToTop(route)
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isExpanded = maxWidth >= 600.dp
@@ -301,15 +401,7 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                             val selected = currentRoute == tab.route
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                onClick = { navigateToTab(tab.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.iconSelected else tab.iconUnselected,
@@ -346,15 +438,7 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                             val selected = currentRoute == tab.route
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                onClick = { navigateToTab(tab.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.iconSelected else tab.iconUnselected,
@@ -387,17 +471,22 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                                 weightLogs = weightLogs,
                                 hcStatus = hcStatus,
                                 onSelectDate = { vm.selectDate(it) },
-                                onOpenFavoritesTab = { navController.navigate(Routes.FOODS) },
-                                onOpenSavedMealsTab = { navController.navigate(Routes.FOODS) },
-                                onOpenDiaryTab = { navController.navigate(Routes.DIARY) },
+                                onOpenFavoritesTab = { navigateToTab(Routes.FOODS) },
+                                onOpenSavedMealsTab = { navigateToTab(Routes.FOODS) },
+                                onOpenDiaryTab = { navigateToTab(Routes.DIARY) },
                                 onOpenSearch = { meal ->
                                     vm.setTargetMeal(meal)
                                     navController.navigate(Routes.SEARCH)
                                 },
                                 onOpenCreateCustomFood = { showCreateCustomDialog = true },
                                 onOpenScanner = { navController.navigate(Routes.SCANNER) },
-                                onOpenTrendsTab = { navController.navigate(Routes.TRENDS) },
+                                onOpenTrendsTab = { navigateToTab(Routes.TRENDS) },
                                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                                onUndoWater = { vm.undoWater() },
+                                onDeleteWater = { vm.deleteWater(it) },
+                                onOpenHistory = { historyMetric = it },
+                                onDeleteSavedMeal = { vm.deleteSavedMeal(it.id); vm.showToast("Meal plan removed") },
+                                listState = todayListState,
                                 onQuickAddWater = { ml -> vm.addWater(ml) },
                                 onOpenWaterDialog = { showWaterDialog = true },
                                 onQuickAddShake = { vm.addProteinShake(1f) },
@@ -437,7 +526,8 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                                 onSaveMealCombo = { meal ->
                                     saveMealInitialType = meal
                                     showSaveMealDialog = true
-                                }
+                                },
+                                listState = diaryListState
                             )
                         }
 
@@ -448,7 +538,9 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                                 goals = dailyState.goals,
                                 weightLogs = weightLogs,
                                 onSelectRange = { vm.setTrendRange(it) },
-                                onLogWeight = { showWeightDialog = true }
+                                onLogWeight = { showWeightDialog = true },
+                                onOpenHistory = { historyMetric = it },
+                                listState = trendsListState
                             )
                         }
 
@@ -465,7 +557,8 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                                 onToggleFavoriteFood = { vm.toggleFavoriteFood(it) },
                                 onLogSavedMeal = { vm.logSavedMeal(it) },
                                 onToggleFavoriteMeal = { vm.toggleSavedMealFavorite(it) },
-                                onDeleteSavedMeal = { vm.deleteSavedMeal(it) }
+                                onDeleteSavedMeal = { vm.deleteSavedMeal(it) },
+                                listState = foodsListState
                             )
                         }
 
@@ -510,9 +603,24 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
                                     vm.updateGoals(it)
                                     navController.popBackStack()
                                 },
-                                // v1.2.1: weight edits in Settings also land in the
-                                // weight log so Today/Trends reflect them immediately
-                                onLogWeight = { kg -> vm.logWeight(kg) },
+                                // v1.3.0: body profile Edit → Save (only changed values; a changed
+                                // weight is written to today's weigh-in)
+                                onSaveBodyProfile = { g, weightChanged, changeCount ->
+                                    vm.saveBodyProfile(g, weightChanged, changeCount)
+                                },
+                                onExportBackup = {
+                                    createBackupLauncher.launch("TrackBrat-backup-$stamp.json")
+                                },
+                                onExportWeightCsv = {
+                                    createWeightCsvLauncher.launch("TrackBrat-weight-$stamp.csv")
+                                },
+                                onExportDiaryCsv = {
+                                    createDiaryCsvLauncher.launch("TrackBrat-diary-$stamp.csv")
+                                },
+                                onRestoreBackup = { showRestoreOptions = true },
+                                onImportWeightCsv = { showWeightCsvOptions = true },
+                                onImportDiaryCsv = { showDiaryCsvOptions = true },
+                                onImportHealthConnect = { showHcImport = true },
                                 onSetAppTheme = { themeId, a1, a2, a3 ->
                                     vm.setAppTheme(themeId, a1, a2, a3)
                                 },
@@ -561,7 +669,10 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
     if (showWaterDialog) {
         AddWaterDialog(
             onDismiss = { showWaterDialog = false },
-            onAdd = { ml, label -> vm.addWater(ml, label) }
+            onAdd = { ml, label -> vm.addWater(ml, label) },
+            entries = dailyState.waterLogs,
+            onDelete = { vm.deleteWater(it) },
+            onRemoveLast = { vm.undoWater() }
         )
     }
 
@@ -629,6 +740,71 @@ private fun TrackBratApp(vm: TrackBratViewModel) {
             useMetric = dailyState.goals.useMetricUnits,
             onDismiss = { showWeightDialog = false },
             onLog = { kg -> vm.logWeight(kg) }
+        )
+    }
+
+    // v1.3.0: fullscreen weight / calorie history (BODYWEIGHT & THIS WEEK cards, Trends)
+    historyMetric?.let { metric ->
+        HistoryFullscreenSheet(
+            metric = metric,
+            weightLogs = weightLogs,
+            daySummaries = allDaySummaries,
+            goals = dailyState.goals,
+            onDismiss = { historyMetric = null },
+            onEditWeight = { entry, kg -> vm.updateWeight(entry.id, kg) },
+            onDeleteWeight = { entry -> vm.deleteWeight(entry.id) },
+            onLogWeight = {
+                historyMetric = null
+                showWeightDialog = true
+            },
+            onOpenDay = { date ->
+                historyMetric = null
+                vm.selectDate(date)
+                navigateToTab(Routes.DIARY)
+            },
+            onDeleteDay = { date -> vm.deleteDayLogs(date.toString()) }
+        )
+    }
+
+    if (showRestoreOptions) {
+        RestoreOptionsDialog(
+            onDismiss = { showRestoreOptions = false },
+            onConfirm = { selection ->
+                pendingRestoreSelection = selection
+                pendingCsvImport = PendingImport.BACKUP
+                // "*/*": file managers label CSV/JSON exports inconsistently
+                openDocumentLauncher.launch(arrayOf("*/*"))
+            }
+        )
+    }
+    if (showWeightCsvOptions) {
+        WeightCsvOptionsDialog(
+            onDismiss = { showWeightCsvOptions = false },
+            onConfirm = { order, preferPounds ->
+                pendingDateOrder = order
+                pendingPreferPounds = preferPounds
+                pendingCsvImport = PendingImport.WEIGHT
+                openDocumentLauncher.launch(arrayOf("*/*"))
+            }
+        )
+    }
+    if (showDiaryCsvOptions) {
+        DiaryCsvOptionsDialog(
+            onDismiss = { showDiaryCsvOptions = false },
+            onConfirm = { order, sourceLabel ->
+                pendingDateOrder = order
+                pendingSourceLabel = sourceLabel
+                pendingCsvImport = PendingImport.DIARY
+                openDocumentLauncher.launch(arrayOf("*/*"))
+            }
+        )
+    }
+    if (showHcImport) {
+        HealthConnectImportDialog(
+            onDismiss = { showHcImport = false },
+            onConfirm = { days ->
+                vm.importFromHealthConnect(days)
+            }
         )
     }
 

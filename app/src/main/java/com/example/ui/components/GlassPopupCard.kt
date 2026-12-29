@@ -48,7 +48,10 @@ fun GlassPopupCard(
     accentColor: Color,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // v1.3.0: callers can relabel the two actions (the water tile reuses this popup)
+    editLabel: String = "Edit supplement",
+    deleteLabel: String = "Delete supplement"
 ) {
     val c = TrackBratTokens.colors
     Surface(
@@ -123,14 +126,14 @@ fun GlassPopupCard(
 
                 GlassPopupAction(
                     icon = Icons.Rounded.Edit,
-                    label = "Edit supplement",
+                    label = editLabel,
                     tint = MaterialTheme.colorScheme.onSurface,
                     onClick = onEdit
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 GlassPopupAction(
                     icon = Icons.Rounded.Delete,
-                    label = "Delete supplement",
+                    label = deleteLabel,
                     tint = c.dangerMuted,
                     onClick = onDelete
                 )

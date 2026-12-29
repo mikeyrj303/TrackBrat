@@ -23,7 +23,7 @@ import com.example.data.model.ProteinQualityScorer
         WorkoutBurnEntity::class,
         MealPrepBatchEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class TrackBratDatabase : RoomDatabase() {
@@ -65,6 +65,24 @@ abstract class TrackBratDatabase : RoomDatabase() {
             }
         }
 
+        // v1.3.0: one weigh-in per day. Older builds could insert several rows for the
+        // same date (the calculator popup logged a weight on every completion and Health
+        // Connect syncs stored every reading), so keep the newest row of each day before
+        // adding the unique index that makes the rule permanent.
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "DELETE FROM weight_logs WHERE id NOT IN (SELECT COALESCE(" +
+                        "MAX(CASE WHEN source = 'LOCAL' THEN id END), MAX(id)) " +
+                        "FROM weight_logs GROUP BY dateIso)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_weight_logs_dateIso` " +
+                        "ON `weight_logs` (`dateIso`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): TrackBratDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -72,7 +90,7 @@ abstract class TrackBratDatabase : RoomDatabase() {
                     TrackBratDatabase::class.java,
                     "trackbrat.db"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }

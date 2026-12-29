@@ -1,9 +1,14 @@
 package com.example.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.TrackBratRepository
+import com.example.data.backup.BackupManager
+import com.example.data.backup.DateOrder
+import com.example.data.backup.RestoreSelection
 import com.example.data.health.HealthConnectManager
 import com.example.data.health.HealthConnectStatus
 import com.example.data.local.DiaryEntryEntity
@@ -143,6 +148,17 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    // v1.3.0: snackbars that can carry an action (e.g. "Undo" after a mis-tapped drink)
+    private val _toastAction = MutableStateFlow<(() -> Unit)?>(null)
+    val toastAction: StateFlow<(() -> Unit)?> = _toastAction.asStateFlow()
+    private val _toastActionLabel = MutableStateFlow<String?>(null)
+    val toastActionLabel: StateFlow<String?> = _toastActionLabel.asStateFlow()
+
+    // v1.3.0: one summary per day over the whole history (fullscreen week/kcal history)
+    private val _historyStart = MutableStateFlow<LocalDate?>(null)
+    val historyStart: StateFlow<LocalDate?> = _historyStart.asStateFlow()
+    val backup = BackupManager(db, prefs, healthConnect, BuildConfig.VERSION_NAME)
 
     private val _searchState = MutableStateFlow(FoodSearchUiState())
     val searchState: StateFlow<FoodSearchUiState> = _searchState.asStateFlow()
@@ -285,13 +301,63 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /**
+     * v1.3.0: daily summaries from the first logged day until today. Feeds the fullscreen
+     * history sheet (1 week … all) for calories; the window is rebuilt after imports so
+     * older data becomes visible without an app restart.
+     */
+    val allDaySummaries: StateFlow<List<DaySummary>> = _historyStart.flatMapLatest { firstDay ->
+        val start = firstDay ?: LocalDate.now()
+        val days = (java.time.temporal.ChronoUnit.DAYS.between(start, LocalDate.now()) + 1).toInt().coerceIn(1, 4000)
+        val startIso = start.toString()
+        val endIso = LocalDate.now().toString()
+        combine(
+            repository.observeDiaryRange(startIso, endIso),
+            repository.observeWaterRange(startIso, endIso),
+            repository.observeWorkoutsRange(startIso, endIso),
+            repository.observeSupplementLogsRange(startIso, endIso)
+        ) { diary, water, workouts, suppLogs ->
+            val diaryByDate = diary.groupBy { it.dateIso }
+            val waterByDate = water.groupBy { it.dateIso }
+            val workoutsByDate = workouts.groupBy { it.dateIso }
+            val suppsByDate = suppLogs.groupBy { it.dateIso }
+            (0 until days).map { offset ->
+                val d = start.plusDays(offset.toLong())
+                val iso = d.toString()
+                val dayDiary = diaryByDate[iso].orEmpty()
+                val profile = computeProteinProfile(dayDiary)
+                DaySummary(
+                    dateIso = iso,
+                    kcal = dayDiary.sumOf { it.kcal.toDouble() }.toFloat(),
+                    proteinG = profile.totalProteinG,
+                    effectiveProteinG = profile.effectiveQualityProteinG,
+                    carbsG = dayDiary.sumOf { it.carbsG.toDouble() }.toFloat(),
+                    fatG = dayDiary.sumOf { it.fatG.toDouble() }.toFloat(),
+                    fiberG = dayDiary.sumOf { it.fiberG.toDouble() }.toFloat(),
+                    waterMl = waterByDate[iso].orEmpty().sumOf { it.amountMl },
+                    burnedKcal = workoutsByDate[iso].orEmpty().sumOf { it.caloriesBurned.toDouble() }.toFloat(),
+                    supplementsTaken = suppsByDate[iso].orEmpty().count { it.taken },
+                    avgQualityScore = profile.avgQualityScore
+                )
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         viewModelScope.launch {
             repository.ensureSeeded(application)
+            refreshHistoryWindow()
             refreshHealthConnectStatus()
             if (_hcStatus.value.isConnected && goals.value.autoSyncHealthConnect) {
                 syncHealthConnect(silent = true)
             }
+        }
+    }
+
+    /** v1.3.0: the first day any log exists for, so the history sheet can span everything. */
+    fun refreshHistoryWindow() {
+        viewModelScope.launch {
+            _historyStart.value = repository.earliestLogDate()
         }
     }
 
@@ -450,11 +516,28 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** v1.3.0: tapping the Diary tab always lands on today. */
+    fun selectToday() = selectDate(LocalDate.now())
+
     fun shiftDate(days: Long) = selectDate(_selectedDate.value.plusDays(days))
     fun setTrendRange(days: Int) { _trendRangeDays.value = days }
     fun setTargetMeal(mealType: MealType) { _targetMealForAdd.value = mealType }
-    fun clearToast() { _toastMessage.value = null }
-    fun showToast(msg: String) { _toastMessage.value = msg }
+    fun clearToast() {
+        _toastMessage.value = null
+        _toastAction.value = null
+        _toastActionLabel.value = null
+    }
+    fun showToast(msg: String) {
+        _toastAction.value = null
+        _toastActionLabel.value = null
+        _toastMessage.value = msg
+    }
+
+    private fun showToastWithAction(msg: String, actionLabel: String, action: () -> Unit) {
+        _toastAction.value = action
+        _toastActionLabel.value = actionLabel
+        _toastMessage.value = msg
+    }
 
     fun openFoodDetail(food: FoodItemEntity, mealType: MealType? = null) {
         if (mealType != null) _targetMealForAdd.value = mealType
@@ -486,13 +569,24 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
                 label = label,
                 autoSyncHc = _hcStatus.value.isConnected && goals.value.autoSyncHealthConnect
             )
-            _toastMessage.value = "+${amountMl} ml logged"
+            // v1.3.0: a mis-tap on the glass can be undone straight from the snackbar
+            showToastWithAction("+${amountMl} ml logged", "Undo") { undoWater() }
         }
     }
 
+    /** v1.3.0: removes the most recent drink of the selected day (mis-tap fix). */
     fun undoWater() {
         viewModelScope.launch {
-            repository.removeLatestWater(_selectedDate.value.toString())
+            val removed = repository.removeLatestWater(_selectedDate.value.toString()) ?: return@launch
+            showToast("Removed ${removed.amountMl} ml")
+        }
+    }
+
+    /** v1.3.0: removes one specific drink from the water log editor. */
+    fun deleteWater(id: Long) {
+        viewModelScope.launch {
+            repository.deleteWater(id)
+            showToast("Drink removed")
         }
     }
 
@@ -795,22 +889,57 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { repository.deleteSavedMeal(id) }
     }
 
-    // Weight & Health Connect — auto-recalculates daily kcal & protein from latest weight when enabled!
-    fun logWeight(weightKg: Float) {
+    // Weight & Health Connect — v1.3.0: one weigh-in per day; logging a day that already
+    // has one edits it. The Settings profile weight mirrors the latest entry (see repository).
+    fun logWeight(weightKg: Float, dateIso: String = _selectedDate.value.toString()) {
         viewModelScope.launch {
             val g = goals.value
+            val today = LocalDate.now()
+            val hadEntry = weightLogs.value.any { it.dateIso == dateIso }
             repository.logWeight(
-                dateIso = _selectedDate.value.toString(),
+                dateIso = dateIso,
                 weightKg = weightKg,
                 autoSyncHc = _hcStatus.value.isConnected && g.autoSyncHealthConnect
             )
-            if (g.autoAdjustDailyFromWeight) {
-                val updated = g.recalculatedForWeight(weightKg)
-                prefs.updateGoals(updated)
-                _toastMessage.value = "Weight ${"%.1f".format(weightKg)} kg • Updated targets to ${updated.dailyKcalGoal} kcal / ${updated.proteinGoalG}g P"
-            } else {
-                _toastMessage.value = "Logged weight ${"%.1f".format(weightKg)} kg"
+            val dayLabel = when (dateIso) {
+                today.toString() -> "today's"
+                today.minusDays(1).toString() -> "yesterday's"
+                else -> runCatching { LocalDate.parse(dateIso) }.getOrNull()
+                    ?.let { "${it.dayOfMonth} ${it.month.name.take(3).lowercase()}'s" } ?: "that day's"
             }
+            val targetsNote = if (g.autoAdjustDailyFromWeight) " • daily targets updated" else ""
+            showToast(
+                if (hadEntry) "Updated $dayLabel weigh-in to ${"%.1f".format(weightKg)} kg$targetsNote"
+                else "Logged ${"%.1f".format(weightKg)} kg$targetsNote"
+            )
+        }
+    }
+
+    /** v1.3.0: edits the value of an existing weigh-in from the fullscreen history. */
+    fun updateWeight(id: Long, weightKg: Float) {
+        viewModelScope.launch {
+            repository.updateWeight(
+                id = id,
+                weightKg = weightKg,
+                autoSyncHc = _hcStatus.value.isConnected && goals.value.autoSyncHealthConnect
+            )
+            showToast("Weigh-in updated to ${"%.1f".format(weightKg)} kg")
+        }
+    }
+
+    /** v1.3.0: deletes a mistaken weigh-in (also retracts the app's Health Connect record). */
+    fun deleteWeight(id: Long) {
+        viewModelScope.launch {
+            repository.deleteWeight(id)
+            showToast("Weigh-in deleted")
+        }
+    }
+
+    /** v1.3.0: clears every log of one day (food, drinks, shakes) from the history sheet. */
+    fun deleteDayLogs(dateIso: String) {
+        viewModelScope.launch {
+            repository.deleteDayLogs(dateIso)
+            showToast("Cleared ${LocalDate.parse(dateIso).dayOfMonth} ${LocalDate.parse(dateIso).month.name.take(3).lowercase()}")
         }
     }
 
@@ -819,13 +948,70 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
             val recalculated = profileGoals.recalculatedForWeight(initialWeightKg)
                 .copy(onboardingCompleted = true)
             prefs.updateGoals(recalculated)
-            repository.logWeight(
-                dateIso = LocalDate.now().toString(),
-                weightKg = initialWeightKg,
-                autoSyncHc = _hcStatus.value.isConnected && recalculated.autoSyncHealthConnect
-            )
+            // v1.3.0: the wizard used to log a weigh-in every time it was completed, even
+            // when only height/activity changed — only write when the value really differs.
+            val today = LocalDate.now().toString()
+            val existing = weightLogs.value.firstOrNull { it.dateIso == today }
+            val changed = existing == null || kotlin.math.abs(existing.weightKg - initialWeightKg) >= 0.05f
+            if (changed) {
+                repository.logWeight(
+                    dateIso = today,
+                    weightKg = initialWeightKg,
+                    autoSyncHc = _hcStatus.value.isConnected && recalculated.autoSyncHealthConnect
+                )
+            }
             _toastMessage.value = "Plan ready: ${recalculated.dailyKcalGoal} kcal • ${recalculated.proteinGoalG}g protein"
         }
+    }
+
+    // ------------------------------------------------------------------ backup / restore / import (v1.3.0)
+
+    private fun exportTo(uri: Uri, build: suspend () -> String, successMessage: String) {
+        viewModelScope.launch {
+            val ok = runCatching {
+                backup.writeText(getApplication(), uri, build())
+            }.getOrDefault(false)
+            showToast(if (ok) successMessage else "Could not write the file — try another location")
+        }
+    }
+
+    fun exportBackup(uri: Uri) = exportTo(uri, { backup.buildBackupJson() }, "Backup saved")
+
+    fun exportWeightCsv(uri: Uri) = exportTo(uri, { backup.buildWeightCsv() }, "Weight log exported")
+
+    fun exportDiaryCsv(uri: Uri) = exportTo(uri, { backup.buildDiaryCsv() }, "Food diary exported")
+
+    private fun runImport(block: suspend () -> com.example.data.backup.ImportCounts) {
+        viewModelScope.launch {
+            runCatching { block() }.fold(
+                onSuccess = { counts ->
+                    repository.syncProfileWeightToLatestLog()
+                    refreshHistoryWindow()
+                    showToast(counts.summary())
+                },
+                onFailure = { err ->
+                    showToast("Import failed: ${err.message ?: "unreadable file"}")
+                }
+            )
+        }
+    }
+
+    fun restoreBackup(uri: Uri, selection: RestoreSelection) = runImport {
+        backup.restore(backup.parseBackup(backup.readText(getApplication(), uri)), selection)
+    }
+
+    fun importWeightCsv(uri: Uri, dateOrder: DateOrder, preferPounds: Boolean?) = runImport {
+        backup.importWeightCsv(backup.readText(getApplication(), uri), dateOrder, preferPounds)
+    }
+
+    fun importDiaryCsv(uri: Uri, dateOrder: DateOrder, sourceLabel: String) = runImport {
+        backup.importDiaryCsv(backup.readText(getApplication(), uri), dateOrder, sourceLabel)
+    }
+
+    /** [days] null = everything Health Connect still holds (capped at five years). */
+    fun importFromHealthConnect(days: Int?) = runImport {
+        if (!_hcStatus.value.isConnected) error("Connect Health Connect first (Settings → Google Health Connect)")
+        backup.importFromHealthConnect(days)
     }
 
     fun toggleShowSupplementStock(show: Boolean) {
@@ -867,12 +1053,8 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
             }
             res.fold(
                 onSuccess = { summary ->
-                    // Auto-adjust daily targets from the latest synced weight if enabled
-                    val latestWt = weightLogs.value.firstOrNull()?.weightKg
-                    val g = goals.value
-                    if (g.autoAdjustDailyFromWeight && latestWt != null && kotlin.math.abs(latestWt - g.weightKg) >= 0.1f) {
-                        prefs.updateGoals(g.recalculatedForWeight(latestWt))
-                    }
+                    // v1.3.0: the repository folds synced readings into the one-per-day log
+                    // and mirrors the latest weigh-in into the Settings profile itself.
                     _hcStatus.value = _hcStatus.value.copy(
                         lastSyncEpochMs = System.currentTimeMillis(),
                         lastSyncMessage = summary
@@ -883,6 +1065,34 @@ class TrackBratViewModel(application: Application) : AndroidViewModel(applicatio
                     val msg = err.message ?: "Health Connect sync failed"
                     _hcStatus.value = _hcStatus.value.copy(lastSyncMessage = msg)
                     if (!silent) _toastMessage.value = msg
+                }
+            )
+        }
+    }
+
+    /**
+     * v1.3.0: body-profile Edit → Save. Only the changed values are passed in; a changed
+     * weight is written to today's weigh-in (one per day) and the profile keeps following
+     * the latest weigh-in otherwise. Targets recompute when auto-update is enabled.
+     */
+    fun saveBodyProfile(newGoals: UserGoals, weightChanged: Boolean, changeCount: Int) {
+        viewModelScope.launch {
+            val latestLogged = weightLogs.value.firstOrNull()?.weightKg
+            val withWeight = if (weightChanged || latestLogged == null) newGoals else newGoals.copy(weightKg = latestLogged)
+            val toSave = if (withWeight.autoAdjustDailyFromWeight) withWeight.recalculatedForWeight(withWeight.weightKg) else withWeight
+            prefs.updateGoals(toSave)
+            if (weightChanged) {
+                repository.logWeight(
+                    dateIso = LocalDate.now().toString(),
+                    weightKg = newGoals.weightKg,
+                    autoSyncHc = _hcStatus.value.isConnected && newGoals.autoSyncHealthConnect
+                )
+            }
+            showToast(
+                when {
+                    changeCount == 0 -> "No changes to save"
+                    weightChanged -> "Saved $changeCount change${if (changeCount == 1) "" else "s"} • weigh-in logged"
+                    else -> "Saved $changeCount change${if (changeCount == 1) "" else "s"}"
                 }
             )
         }

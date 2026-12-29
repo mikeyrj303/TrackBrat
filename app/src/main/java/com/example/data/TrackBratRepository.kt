@@ -15,6 +15,7 @@ import com.example.data.local.WaterLogEntity
 import com.example.data.local.WeightLogEntity
 import com.example.data.local.WorkoutBurnEntity
 import android.content.Context
+import androidx.room.withTransaction
 import com.example.data.local.GymManeFoodCatalog
 import com.example.data.model.AminoAcidMath
 import com.example.data.model.FoodSource
@@ -31,6 +32,7 @@ import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.UUID
@@ -384,6 +386,11 @@ class TrackBratRepository(
         diaryDao.deleteById(id)
     }
 
+    /** v1.3.0: every diary entry on a day (used when editing a day from the weekly history). */
+    suspend fun diaryEntriesFor(dateIso: String): List<DiaryEntryEntity> = withContext(Dispatchers.IO) {
+        diaryDao.getEntriesForDate(dateIso)
+    }
+
     // Saved Meals (GymMane favorite & save meal combo feature!)
     suspend fun saveMealCombo(
         name: String,
@@ -503,8 +510,24 @@ class TrackBratRepository(
             )
         }
 
-    suspend fun removeLatestWater(dateIso: String) = withContext(Dispatchers.IO) {
-        hydrationDao.getLatestWater(dateIso)?.let { hydrationDao.deleteWater(it.id) }
+    /** v1.3.0: removes the most recent drink of the day and returns it (for "Removed X ml"). */
+    suspend fun removeLatestWater(dateIso: String): WaterLogEntity? = withContext(Dispatchers.IO) {
+        val latest = hydrationDao.getLatestWater(dateIso) ?: return@withContext null
+        hydrationDao.deleteWater(latest.id)
+        healthConnect.deleteOwnHydrationNear(latest.timestamp)
+        latest
+    }
+
+    /** v1.3.0: removes one specific drink (mis-tap cleanup from the water log list). */
+    suspend fun deleteWater(id: Long) = withContext(Dispatchers.IO) {
+        val entry = hydrationDao.getWaterById(id) ?: return@withContext
+        hydrationDao.deleteWater(id)
+        healthConnect.deleteOwnHydrationNear(entry.timestamp)
+    }
+
+    /** v1.3.0: every drink logged on a day, newest first (for the water log editor). */
+    suspend fun waterEntriesFor(dateIso: String): List<WaterLogEntity> = withContext(Dispatchers.IO) {
+        hydrationDao.getWaterForDate(dateIso)
     }
 
     suspend fun addProteinShake(
@@ -700,19 +723,118 @@ class TrackBratRepository(
         mealPrepDao.deleteById(id)
     }
 
-    // Weight & Health Connect Sync
-    suspend fun logWeight(dateIso: String, weightKg: Float, autoSyncHc: Boolean) = withContext(Dispatchers.IO) {
+    /** v1.3.0: first day that holds any log (diary, drink, shake, weigh-in or supplement). */
+    suspend fun earliestLogDate(): LocalDate? = withContext(Dispatchers.IO) {
+        listOfNotNull(
+            diaryDao.getEarliestDate(),
+            hydrationDao.getEarliestWaterDate(),
+            hydrationDao.getEarliestShakeDate(),
+            biometricsDao.getEarliestWeightDate(),
+            supplementDao.getEarliestLogDate()
+        ).mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.minOrNull()
+    }
+
+    // Weight & Health Connect Sync — v1.3.0: one weigh-in per calendar day.
+    // Logging a day that already has an entry edits that entry instead of adding a
+    // second row (the unique dateIso index in Room enforces the same rule).
+    suspend fun logWeight(dateIso: String, weightKg: Float, autoSyncHc: Boolean): WeightLogEntity =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val stored = db.withTransaction {
+                val existing = biometricsDao.getWeightForDate(dateIso)
+                if (existing != null) {
+                    val updated = existing.copy(weightKg = weightKg, source = "LOCAL", timestamp = now)
+                    biometricsDao.updateWeight(updated)
+                    updated
+                } else {
+                    val row = WeightLogEntity(
+                        dateIso = dateIso,
+                        weightKg = weightKg,
+                        source = "LOCAL",
+                        timestamp = now
+                    )
+                    row.copy(id = biometricsDao.insertWeight(row))
+                }
+            }
+            if (autoSyncHc) {
+                // keep Health Connect consistent with the single daily entry
+                healthConnect.deleteOwnWeightForDay(LocalDate.parse(dateIso))
+                healthConnect.writeWeight(weightKg, now)
+            }
+            syncProfileWeightToLatestLog()
+            stored
+        }
+
+    /** v1.3.0: edits the value of an existing weigh-in (keeps its date). */
+    suspend fun updateWeight(id: Long, weightKg: Float, autoSyncHc: Boolean) = withContext(Dispatchers.IO) {
+        val existing = biometricsDao.getWeightById(id) ?: return@withContext
         val now = System.currentTimeMillis()
-        biometricsDao.insertWeight(
-            WeightLogEntity(
-                dateIso = dateIso,
-                weightKg = weightKg,
-                source = "LOCAL",
-                timestamp = now
-            )
-        )
+        biometricsDao.updateWeight(existing.copy(weightKg = weightKg, timestamp = now))
         if (autoSyncHc) {
-            healthConnect.writeWeight(weightKg, now)
+            runCatching { LocalDate.parse(existing.dateIso) }.getOrNull()?.let { day ->
+                healthConnect.deleteOwnWeightForDay(day)
+                healthConnect.writeWeight(weightKg, now)
+            }
+        }
+        syncProfileWeightToLatestLog()
+    }
+
+    /** v1.3.0: deletes a weigh-in and the matching record this app wrote to Health Connect. */
+    suspend fun deleteWeight(id: Long) = withContext(Dispatchers.IO) {
+        val existing = biometricsDao.getWeightById(id) ?: return@withContext
+        biometricsDao.deleteWeightById(id)
+        runCatching { LocalDate.parse(existing.dateIso) }.getOrNull()?.let { healthConnect.deleteOwnWeightForDay(it) }
+        syncProfileWeightToLatestLog()
+    }
+
+    /**
+     * v1.3.0: the body-profile weight in Settings always mirrors the most recent weigh-in,
+     * whether it was logged by hand, edited, deleted or synced from Health Connect.
+     * Daily targets are recomputed only while "Auto-update daily from weight logs" is on.
+     */
+    suspend fun syncProfileWeightToLatestLog() {
+        val latest = biometricsDao.getLatestWeight() ?: return
+        val g = prefs.goalsFlow.first()
+        if (kotlin.math.abs(latest.weightKg - g.weightKg) < 0.05f) return
+        val updated = if (g.autoAdjustDailyFromWeight) {
+            g.recalculatedForWeight(latest.weightKg)
+        } else {
+            g.copy(weightKg = latest.weightKg)
+        }
+        prefs.updateGoals(updated)
+    }
+
+    /**
+     * v1.3.0: folds Health Connect readings into the log with one row per day. A manually
+     * entered weigh-in wins over a synced reading for the same day; otherwise the latest
+     * reading of the day replaces the synced row.
+     */
+    private suspend fun mergeHealthConnectWeights(weights: List<WeightLogEntity>) {
+        if (weights.isEmpty()) return
+        val latestPerDay = weights
+            .filter { runCatching { LocalDate.parse(it.dateIso) }.isSuccess }
+            .groupBy { it.dateIso }
+            .mapValues { (_, list) -> list.maxByOrNull { it.timestamp } ?: return }
+        db.withTransaction {
+            latestPerDay.values.forEach { w ->
+                val existing = biometricsDao.getWeightForDate(w.dateIso)
+                when {
+                    existing == null -> biometricsDao.insertWeight(w)
+                    existing.source == "HEALTH_CONNECT" ->
+                        biometricsDao.updateWeight(existing.copy(weightKg = w.weightKg, timestamp = w.timestamp))
+                    // else: keep the manual entry for that day
+                }
+            }
+        }
+        syncProfileWeightToLatestLog()
+    }
+
+    /** v1.3.0: removes everything logged on a day (used by the weekly history editor). */
+    suspend fun deleteDayLogs(dateIso: String) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            diaryDao.deleteByDate(dateIso)
+            hydrationDao.deleteWaterByDate(dateIso)
+            hydrationDao.deleteShakesByDate(dateIso)
         }
     }
 
@@ -724,10 +846,7 @@ class TrackBratRepository(
                 if (pull.workouts.isNotEmpty()) {
                     biometricsDao.upsertWorkouts(pull.workouts)
                 }
-                pull.weights.forEach { w ->
-                    biometricsDao.clearHcWeightForDate(w.dateIso)
-                    biometricsDao.insertWeight(w)
-                }
+                mergeHealthConnectWeights(pull.weights)
                 val now = System.currentTimeMillis()
                 prefs.setLastHcSync(now)
                 Result.success(
@@ -752,10 +871,7 @@ class TrackBratRepository(
                     if (pull.workouts.isNotEmpty()) {
                         biometricsDao.upsertWorkouts(pull.workouts)
                     }
-                    pull.weights.forEach { w ->
-                        biometricsDao.clearHcWeightForDate(w.dateIso)
-                        biometricsDao.insertWeight(w)
-                    }
+                    mergeHealthConnectWeights(pull.weights)
                     prefs.setLastHcSync(System.currentTimeMillis())
                     val days = java.time.temporal.ChronoUnit.DAYS.between(start, endInclusive) + 1
                     Result.success(
@@ -766,20 +882,23 @@ class TrackBratRepository(
             )
         }
 
-    private fun inferFoodCategory(name: String, brand: String): String {
-        val t = "$name $brand".lowercase()
-        return when {
-            listOf("salmon", "tuna", "cod", "fish", "shrimp", "sardine", "mackerel", "seafood").any { t.contains(it) } -> "fish"
-            listOf("egg").any { t.contains(it) } -> "egg"
-            listOf("chicken", "turkey", "beef", "steak", "pork", "lamb", "meat", "poultry").any { t.contains(it) } -> "meat"
-            listOf("milk", "yogurt", "yoghurt", "skyr", "cheese", "dairy", "whey", "casein", "quark").any { t.contains(it) } -> "dairy"
-            listOf("banana", "apple", "berry", "berries", "orange", "peach", "mango", "kiwi", "grape", "fruit").any { t.contains(it) } -> "fruit"
-            listOf("broccoli", "spinach", "kale", "carrot", "pepper", "tomato", "lettuce", "potato", "avocado", "veg", "produce").any { t.contains(it) } -> "veg"
-            listOf("tofu", "lentil", "bean", "edamame", "tempeh", "chickpea", "legume").any { t.contains(it) } -> "legume"
-            listOf("oat", "rice", "quinoa", "pasta", "bread", "grain").any { t.contains(it) } -> "grain"
-            listOf("almond", "peanut", "walnut", "cashew", "seed", "nut").any { t.contains(it) } -> "nut"
-            listOf("oil", "butter").any { t.contains(it) } -> "oil"
-            else -> ""
-        }
+    private fun inferFoodCategory(name: String, brand: String): String = inferFoodCategoryShared(name, brand)
+}
+
+/** v1.3.0: shared with the CSV importer so imported foods land in the same categories. */
+internal fun inferFoodCategoryShared(name: String, brand: String): String {
+    val t = "$name $brand".lowercase()
+    return when {
+        listOf("salmon", "tuna", "cod", "fish", "shrimp", "sardine", "mackerel", "seafood").any { t.contains(it) } -> "fish"
+        listOf("egg").any { t.contains(it) } -> "egg"
+        listOf("chicken", "turkey", "beef", "steak", "pork", "lamb", "meat", "poultry").any { t.contains(it) } -> "meat"
+        listOf("milk", "yogurt", "yoghurt", "skyr", "cheese", "dairy", "whey", "casein", "quark").any { t.contains(it) } -> "dairy"
+        listOf("banana", "apple", "berry", "berries", "orange", "peach", "mango", "kiwi", "grape", "fruit").any { t.contains(it) } -> "fruit"
+        listOf("broccoli", "spinach", "kale", "carrot", "pepper", "tomato", "lettuce", "potato", "avocado", "veg", "produce").any { t.contains(it) } -> "veg"
+        listOf("tofu", "lentil", "bean", "edamame", "tempeh", "chickpea", "legume").any { t.contains(it) } -> "legume"
+        listOf("oat", "rice", "quinoa", "pasta", "bread", "grain").any { t.contains(it) } -> "grain"
+        listOf("almond", "peanut", "walnut", "cashew", "seed", "nut").any { t.contains(it) } -> "nut"
+        listOf("oil", "butter").any { t.contains(it) } -> "oil"
+        else -> ""
     }
 }

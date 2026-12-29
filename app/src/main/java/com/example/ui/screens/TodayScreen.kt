@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restaurant
@@ -112,6 +115,7 @@ import java.time.format.DateTimeFormatter
  * in-detail dials, protein quality DNA card, and area trend charts.
  * Every section can be individually toggled in Settings.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TodayScreen(
     state: DailyNutritionUiState,
@@ -146,6 +150,12 @@ fun TodayScreen(
     onOpenSaveMealDialog: (MealType) -> Unit,
     onSyncHealthConnect: () -> Unit,
     onOpenWeightDialog: () -> Unit,
+    // v1.3.0
+    onUndoWater: () -> Unit = {},
+    onDeleteWater: (Long) -> Unit = {},
+    onOpenHistory: (HistoryMetric) -> Unit = {},
+    onDeleteSavedMeal: (SavedMealEntity) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val c = TrackBratTokens.colors
@@ -153,6 +163,9 @@ fun TodayScreen(
     // (was plain remember — reset to LUNCH after adding food to another category)
     var activeMeal by rememberSaveable { mutableStateOf(MealType.LUNCH) }
     var sortSupplementsByTime by remember { mutableStateOf(false) }
+    var waterMenuOpen by remember { mutableStateOf(false) }
+    var deletingMeal by remember { mutableStateOf<SavedMealEntity?>(null) }
+    val haptic = LocalHapticFeedback.current
 
     val mealEntries = state.diaryEntries.filter { it.mealType == activeMeal.name }
     val mealKcal = mealEntries.sumOf { it.kcal.toDouble() }.toFloat()
@@ -161,6 +174,7 @@ fun TodayScreen(
     val mealFat = mealEntries.sumOf { it.fatG.toDouble() }.toFloat()
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -579,7 +593,15 @@ fun TodayScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(26.dp))
                                 .testTag("water_wave_tile")
-                                .clickable { onQuickAddWater(250) }
+                                // v1.3.0: tap still quick-adds; holding the glass opens the
+                                // undo / custom-amount popup so a mis-tap can be reversed
+                                .combinedClickable(
+                                    onClick = { onQuickAddWater(250) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        waterMenuOpen = true
+                                    }
+                                )
                         ) {
                     // v1.2.1: frosted-glass layers + content stacked in one Box
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -660,7 +682,7 @@ fun TodayScreen(
                         }
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Tap the glass: + 250 ml",
+                            text = "Tap: + 250 ml • Hold: undo / log amount",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.water,
                             maxLines = 1,
@@ -669,6 +691,33 @@ fun TodayScreen(
                     } // content Column
                     } // frosted Box
                         } // Surface content
+                        // v1.3.0: long-press glass popup — undo the last drink or log another amount
+                        if (waterMenuOpen) {
+                            val lastDrink = state.waterLogs.maxByOrNull { it.timestamp }
+                            androidx.compose.ui.window.Popup(
+                                alignment = Alignment.Center,
+                                onDismissRequest = { waterMenuOpen = false },
+                                properties = androidx.compose.ui.window.PopupProperties(
+                                    focusable = true,
+                                    dismissOnClickOutside = true
+                                )
+                            ) {
+                                com.example.ui.components.GlassPopupCard(
+                                    title = if (lastDrink != null) "Last drink: +${lastDrink.amountMl} ml" else "No drinks yet today",
+                                    accentColor = c.water,
+                                    editLabel = if (lastDrink != null) "Undo last drink (−${lastDrink.amountMl} ml)" else "Log a drink",
+                                    deleteLabel = "Open water log (edit & remove)",
+                                    onEdit = {
+                                        waterMenuOpen = false
+                                        if (lastDrink != null) onUndoWater() else onOpenWaterDialog()
+                                    },
+                                    onDelete = {
+                                        waterMenuOpen = false
+                                        onOpenWaterDialog()
+                                    }
+                                )
+                            }
+                        }
                         } // AmbientGlow water
                     } // showWaterCard
 
@@ -809,13 +858,14 @@ fun TodayScreen(
             }
         }
 
-        // MEAL PLANS Card (+ New plan)
+        // MEAL PLANS Card (+ New plan) — v1.3.0: plans can be deleted right from the card
         if (state.goals.showMealPlansCard) {
             item {
                 MealPlansSectionCard(
                     savedMeals = savedMeals,
                     onNewPlan = { onOpenSaveMealDialog(activeMeal) },
-                    onLogMeal = onLogSavedMeal
+                    onLogMeal = onLogSavedMeal,
+                    onDeleteMeal = { deletingMeal = it }
                 )
             }
         }
@@ -919,11 +969,13 @@ fun TodayScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Open Trends",
-                            tint = c.textMuted,
-                            modifier = Modifier.size(18.dp)
+                        // v1.3.0: single-icon button that opens the fullscreen history
+                        // (range shortcuts 1W…Max + editable day list)
+                        HistoryFullscreenButton(
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            onClick = onOpenHistory,
+                            metric = HistoryMetric.CALORIES,
+                            contentDescription = "Open fullscreen calorie history"
                         )
                     }
 
@@ -1013,11 +1065,13 @@ fun TodayScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Log weight",
-                            tint = c.textMuted,
-                            modifier = Modifier.size(18.dp)
+                        // v1.3.0: single-icon button that opens the fullscreen weight
+                        // history (chart + every weigh-in, editable with a warning)
+                        HistoryFullscreenButton(
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            onClick = onOpenHistory,
+                            metric = HistoryMetric.WEIGHT,
+                            contentDescription = "Open fullscreen weight history"
                         )
                     }
 
@@ -1071,6 +1125,57 @@ fun TodayScreen(
                 }
             }
         }
+        }
+    }
+
+    // v1.3.0: warning before a meal plan is removed
+    deletingMeal?.let { meal ->
+        GlassConfirmDialog(
+            title = "Delete this meal plan?",
+            onDismiss = { deletingMeal = null },
+            confirmLabel = "Delete plan",
+            destructive = true,
+            onConfirm = {
+                onDeleteSavedMeal(meal)
+                deletingMeal = null
+            }
+        ) {
+            Text(
+                text = "\"${meal.name}\" (${meal.totalKcal.toInt()} kcal) will be removed from your meal plans. Food already logged in the diary stays.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+/** v1.3.0: the single-icon "open fullscreen history" button on the week / bodyweight cards. */
+@Composable
+private fun HistoryFullscreenButton(
+    tint: Color,
+    onClick: (HistoryMetric) -> Unit,
+    metric: HistoryMetric,
+    contentDescription: String
+) {
+    val c = TrackBratTokens.colors
+    Surface(
+        shape = CircleShape,
+        color = c.cardElevated,
+        border = BorderStroke(1.dp, c.cardBorder),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(34.dp)
+            .clip(CircleShape)
+            .testTag(if (metric == HistoryMetric.WEIGHT) "home_weight_fullscreen_button" else "home_week_fullscreen_button")
+            .clickable { onClick(metric) }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Rounded.Fullscreen,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }
@@ -1472,7 +1577,8 @@ private fun MealPrepSectionCard(
 private fun MealPlansSectionCard(
     savedMeals: List<SavedMealEntity>,
     onNewPlan: () -> Unit,
-    onLogMeal: (SavedMealEntity) -> Unit
+    onLogMeal: (SavedMealEntity) -> Unit,
+    onDeleteMeal: (SavedMealEntity) -> Unit = {}
 ) {
     val c = TrackBratTokens.colors
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1550,9 +1656,8 @@ private fun MealPlansSectionCard(
                         .clickable { onLogMeal(meal) }
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(meal.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onBackground)
@@ -1563,6 +1668,15 @@ private fun MealPlansSectionCard(
                             )
                         }
                         Text("Log", style = MaterialTheme.typography.labelLarge, color = c.protein)
+                        // v1.3.0: direct delete (asks for confirmation)
+                        IconButton(onClick = { onDeleteMeal(meal) }, modifier = Modifier.testTag("meal_plan_delete_${meal.id}")) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Delete meal plan ${meal.name}",
+                                tint = c.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }

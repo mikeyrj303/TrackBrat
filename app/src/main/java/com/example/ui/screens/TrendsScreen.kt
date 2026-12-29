@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,10 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MonitorWeight
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -31,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +57,10 @@ fun TrendsScreen(
     weightLogs: List<WeightLogEntity>,
     onSelectRange: (Int) -> Unit,
     onLogWeight: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // v1.3.0: fullscreen weight history + scroll-to-top support from the tab bar
+    onOpenHistory: (HistoryMetric) -> Unit = {},
+    listState: LazyListState = rememberLazyListState()
 ) {
     val c = TrackBratTokens.colors
     val activeDays = summaries.filter { it.kcal > 0f }
@@ -69,6 +78,7 @@ fun TrendsScreen(
     val totalF = summaries.sumOf { it.fatG.toDouble() }.toFloat()
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .widthIn(max = 680.dp),
@@ -222,10 +232,32 @@ fun TrendsScreen(
                                 )
                             }
                         }
-                        TextButton(onClick = onLogWeight) {
-                            Icon(imageVector = Icons.Rounded.Add, contentDescription = null, tint = c.water, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text("Log", color = c.water)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // v1.3.0: fullscreen weight history (chart ranges + editable weigh-ins)
+                            Surface(
+                                shape = CircleShape,
+                                color = c.cardElevated,
+                                border = BorderStroke(1.dp, c.cardBorder),
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .testTag("trends_weight_fullscreen_button")
+                                    .clickable { onOpenHistory(HistoryMetric.WEIGHT) }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Fullscreen,
+                                        contentDescription = "Open fullscreen weight history",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            TextButton(onClick = onLogWeight) {
+                                Icon(imageVector = Icons.Rounded.Add, contentDescription = null, tint = c.water, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("Log", color = c.water)
+                            }
                         }
                     }
 

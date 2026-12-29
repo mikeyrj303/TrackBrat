@@ -36,7 +36,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.font.FontWeight
 import com.example.data.local.SupplementEntity
+import com.example.data.local.WaterLogEntity
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material3.IconButton
 import com.example.data.model.MealType
 import com.example.data.model.SupplementTiming
 import com.example.ui.theme.TrackBratTokens
@@ -46,17 +53,25 @@ import com.example.ui.components.GlassActionButton
 @Composable
 fun AddWaterDialog(
     onDismiss: () -> Unit,
-    onAdd: (Int, String) -> Unit
+    onAdd: (Int, String) -> Unit,
+    // v1.3.0: the day's drinks so a mis-tap can be removed individually
+    entries: List<WaterLogEntity> = emptyList(),
+    onDelete: (Long) -> Unit = {},
+    onRemoveLast: () -> Unit = {}
 ) {
     var customMl by remember { mutableStateOf("250") }
     var drinkLabel by remember { mutableStateOf("Water") }
     val presets = listOf(150, 250, 350, 500, 750, 1000)
+    val c = TrackBratTokens.colors
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Log Water") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -90,6 +105,73 @@ fun AddWaterDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // v1.3.0: today's drinks — remove a mis-tapped one, or undo the last
+                if (entries.isNotEmpty()) {
+                    val total = entries.sumOf { it.amountMl }
+                    Text(
+                        text = "Logged on this day: $total ml",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    entries.take(8).forEach { e ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "+${e.amountMl} ml",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = c.water,
+                                modifier = Modifier.width(86.dp)
+                            )
+                            Text(
+                                text = listOfNotNull(
+                                    e.label.takeIf { it.isNotBlank() && it != "Water" && !it.startsWith("supp_") },
+                                    java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+                                        .format(java.util.Date(e.timestamp))
+                                ).joinToString(" • "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { onDelete(e.id) }, modifier = Modifier.size(36.dp)) {
+                                androidx.compose.material3.Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Remove ${e.amountMl} ml",
+                                    tint = c.dangerMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (entries.size > 8) {
+                        Text(
+                            text = "+${entries.size - 8} more",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    val last = entries.maxByOrNull { it.timestamp }
+                    if (last != null) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                onRemoveLast()
+                                onDismiss()
+                            },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(99.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("water_undo_last_button")
+                        ) {
+                            androidx.compose.material3.Icon(
+                                Icons.Rounded.Undo,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(6.dp))
+                            Text("Undo last drink (−${last.amountMl} ml)")
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

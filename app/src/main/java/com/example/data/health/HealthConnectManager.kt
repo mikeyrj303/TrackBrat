@@ -27,6 +27,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlin.math.roundToInt
 
 enum class HealthConnectAvailability {
     AVAILABLE,
@@ -343,5 +344,140 @@ class HealthConnectManager(private val context: Context) {
         ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Hiking"
         ExerciseSessionRecord.EXERCISE_TYPE_ROWING -> "Rowing"
         else -> "Workout"
+    }
+
+    // -------------------------------------------------------------------------
+    // v1.3.0: weigh-in housekeeping + "import from Health Connect" reads
+    // -------------------------------------------------------------------------
+
+    /**
+     * Removes the weight records this app wrote on [date]. Health Connect only lets an
+     * app delete its own records, so weigh-ins written by other apps (scales, fitness
+     * trackers) are left untouched.
+     */
+    suspend fun deleteOwnWeightForDay(date: LocalDate): Boolean {
+        val client = getClientOrNull() ?: return false
+        return try {
+            val zone = ZoneId.systemDefault()
+            val start = date.atStartOfDay(zone).toInstant()
+            val end = date.plusDays(1).atStartOfDay(zone).toInstant()
+            client.deleteRecords(WeightRecord::class, TimeRangeFilter.between(start, end))
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * v1.3.0: removes the hydration record this app wrote at [timestampMs] (±1 s), so undoing
+     * a drink in TrackBrat also retracts it from Health Connect. Records from other apps stay.
+     */
+    suspend fun deleteOwnHydrationNear(timestampMs: Long): Boolean {
+        val client = getClientOrNull() ?: return false
+        return try {
+            client.deleteRecords(
+                HydrationRecord::class,
+                TimeRangeFilter.between(
+                    Instant.ofEpochMilli(timestampMs - 1_000L),
+                    Instant.ofEpochMilli(timestampMs + 1_000L)
+                )
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Plain nutrition reading used by the Health Connect import. */
+    data class HcNutrition(
+        val name: String,
+        val mealType: Int,
+        val startMs: Long,
+        val kcal: Float,
+        val proteinG: Float,
+        val carbsG: Float,
+        val fatG: Float,
+        val fiberG: Float,
+        val sugarG: Float,
+        val sodiumMg: Float,
+        val sourceApp: String
+    )
+
+    /** Reads every nutrition record any app stored in [start, endInclusive]. */
+    suspend fun readNutritionRange(start: LocalDate, endInclusive: LocalDate): List<HcNutrition> {
+        val client = getClientOrNull() ?: return emptyList()
+        return try {
+            val granted = client.permissionController.getGrantedPermissions()
+            if (!granted.contains(HealthPermission.getReadPermission(NutritionRecord::class))) return emptyList()
+            val zone = ZoneId.systemDefault()
+            val startInstant = start.atStartOfDay(zone).toInstant()
+            val endInstant = endInclusive.plusDays(1).atStartOfDay(zone).toInstant()
+            val resp = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = NutritionRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(startInstant, endInstant)
+                )
+            )
+            resp.records.mapNotNull { r ->
+                val kcal = r.energy?.inKilocalories?.toFloat() ?: return@mapNotNull null
+                HcNutrition(
+                    name = r.name?.takeIf { it.isNotBlank() } ?: "Food",
+                    mealType = r.mealType,
+                    startMs = r.startTime.toEpochMilli(),
+                    kcal = kcal,
+                    proteinG = r.protein?.inGrams?.toFloat() ?: 0f,
+                    carbsG = r.totalCarbohydrate?.inGrams?.toFloat() ?: 0f,
+                    fatG = r.totalFat?.inGrams?.toFloat() ?: 0f,
+                    fiberG = r.dietaryFiber?.inGrams?.toFloat() ?: 0f,
+                    sugarG = r.sugar?.inGrams?.toFloat() ?: 0f,
+                    sodiumMg = r.sodium?.inMilligrams?.toFloat() ?: 0f,
+                    sourceApp = r.metadata.dataOrigin.packageName
+                )
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /** Reads every hydration record any app stored in [start, endInclusive] as (startMs, ml). */
+    suspend fun readHydrationRange(start: LocalDate, endInclusive: LocalDate): List<Pair<Long, Int>> {
+        val client = getClientOrNull() ?: return emptyList()
+        return try {
+            val granted = client.permissionController.getGrantedPermissions()
+            if (!granted.contains(HealthPermission.getReadPermission(HydrationRecord::class))) return emptyList()
+            val zone = ZoneId.systemDefault()
+            val startInstant = start.atStartOfDay(zone).toInstant()
+            val endInstant = endInclusive.plusDays(1).atStartOfDay(zone).toInstant()
+            val resp = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = HydrationRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(startInstant, endInstant)
+                )
+            )
+            resp.records.map { it.startTime.toEpochMilli() to (it.volume.inLiters * 1000.0).roundToInt() }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /** Reads every weight record any app stored in [start, endInclusive] as (epochDay, kg, timeMs). */
+    suspend fun readWeightRange(start: LocalDate, endInclusive: LocalDate): List<Triple<LocalDate, Float, Long>> {
+        val client = getClientOrNull() ?: return emptyList()
+        return try {
+            val granted = client.permissionController.getGrantedPermissions()
+            if (!granted.contains(HealthPermission.getReadPermission(WeightRecord::class))) return emptyList()
+            val zone = ZoneId.systemDefault()
+            val startInstant = start.atStartOfDay(zone).toInstant()
+            val endInstant = endInclusive.plusDays(1).atStartOfDay(zone).toInstant()
+            val resp = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = WeightRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(startInstant, endInstant)
+                )
+            )
+            resp.records.map { Triple(it.time.atZone(zone).toLocalDate(), it.weight.inKilograms.toFloat(), it.time.toEpochMilli()) }
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 }

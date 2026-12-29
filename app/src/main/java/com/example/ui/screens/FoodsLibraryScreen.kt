@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,13 +69,15 @@ fun FoodsLibraryScreen(
     onLogSavedMeal: (SavedMealEntity) -> Unit,
     onToggleFavoriteMeal: (SavedMealEntity) -> Unit,
     onDeleteSavedMeal: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val c = TrackBratTokens.colors
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Offline (${offlineFoods.size})", "Favorites (${favoriteFoods.size})", "Meals (${savedMeals.size})", "Custom (${customFoods.size})")
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .widthIn(max = 680.dp),

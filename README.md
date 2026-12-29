@@ -22,6 +22,7 @@ Dark, minimalist, glassmorphic. Fast, offline-first, privacy-respecting.
 - **Offline-first** — everything is stored locally (Room database + DataStore); no account needed, no data leaves your device except Open Food Facts lookups; food photos are cached for offline display
 - **Theme engine (v1.2)** — 10 themes: Matte Graphite, Daylight, Neon, Blossom 🌸, Ocean, Forest, 3 colour-blind-safe sets (protan / deutan / tritan) and a fully custom 3-accent theme; applied instantly from Settings with frosted-glass preview tiles
 - **In-app updates** — Settings → App Updates checks this repo's GitHub releases, downloads the APK and prompts to install (or opens the release page)
+- **Backup & restore (v1.3)** — one-file JSON backup, selective restore, CSV export and import from other trackers or Health Connect
 
 ## 🌿 Supplements (v1.1.0)
 
@@ -57,7 +58,8 @@ cd TrackBrat
 ./gradlew assembleDebug
 ```
 
-The debug APK is signed with the bundled `debug.keystore` and appears at
+The debug APK is signed with the bundled `debug.keystore` (tracked in this repository
+since v1.3.0 so builds from any machine share one signature) and appears at
 `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### Optional: Gemini API key
@@ -75,11 +77,69 @@ The `.env` file is git-ignored, so your key never leaves your machine.
 
 ## 📦 Installing the APK
 
-Download `TrackBrat-v1.2.1-debug.apk` from the [Releases](../../releases) page
+Download `TrackBrat-v1.3.0-debug.apk` from the [Releases](../../releases) page
 and open it on your phone (allow "Install from unknown sources" when prompted).
 Requires Android 8.0+ (minSdk 26).
 
-## 🆕 v1.2.1 — Measurements, Readability & Glass Panels
+> **⚠️ One-time reinstall for v1.3.0.** Releases up to v1.2.1 were signed with a
+> debug key that only existed on the machine that built them and was never added to
+> this repository. From v1.3.0 on, the debug keystore ships in the repo
+> (`debug.keystore`, credentials `android` / `androiddebugkey`) so every build shares
+> one signature and the in-app updater can install over an existing copy. Because
+> Android refuses to install an APK signed with a different key over an installed app,
+> the **first** move to v1.3.0 needs a manual step:
+>
+> 1. Export a backup first if you can (Settings → Backup everything) — or rely on
+>    Health Connect, which keeps the nutrition, hydration and weigh-in records the app
+>    wrote and can re-import them (Settings → Import from other apps → Health Connect).
+> 2. Uninstall the old TrackBrat, then install `TrackBrat-v1.3.0-debug.apk`.
+>
+> Future updates install over v1.3.0 normally.
+
+## 🆕 v1.3.0 — Weigh-in Rules, Fullscreen History & Backups
+
+- **One weigh-in per day** — logging a weight for a day that already has one edits that
+  entry instead of adding a second row (a unique index in the database enforces it, and
+  existing duplicate days are collapsed on upgrade). Health Connect sync keeps the latest
+  reading per day and never overrides a manual entry. Weigh-ins can be edited or deleted
+  — with a confirmation warning — from the new fullscreen history or Trends.
+- **Weight logging bug fixed** — completing the body-profile setup wizard or saving
+  Settings no longer logs a weigh-in unless the weight actually changed.
+- **Settings weight follows your weigh-ins** — logging a weight by hand or syncing one
+  from Health Connect updates the body-profile weight in Settings; the card says so.
+- **Body profile edit mode** — the card is read-only until you press **Edit**. While
+  editing, a *Changes* list shows only the values that differ (old → new); **Save**
+  applies exactly those and **Cancel** discards the draft. The big "Save Everything"
+  button became "Save Targets & Preferences" (body values no longer ride along).
+- **Remove mis-tapped water** — every quick drink offers **Undo** in the snackbar;
+  holding the water glass (or opening its ⋯ menu) lists the day's drinks for individual
+  removal and "Undo last drink". Undoing also retracts the matching Health Connect record.
+- **Delete meal plans directly** — each plan on the Today card has a delete button (with
+  a confirmation), in addition to the Foods tab.
+- **Diary date picker** — the Diary tab always opens on today; a date bar above the week
+  strip opens a Material 3 year / month / day picker themed to match the app, plus a
+  "Today" shortcut when you are browsing another day.
+- **Navigation fix** — tapping the current tab scrolls it back to the top, switching
+  tabs lands at the top, and widgets on the Today screen (meal rows, collections, charts)
+  now use proper tab navigation so the selected tab always matches what you see.
+- **Fullscreen history** — the BODYWEIGHT and THIS WEEK cards (and Trends → Body Weight)
+  gained a single-icon ⛶ button. It opens a near-fullscreen frosted-glass sheet with a
+  pinned close button, six shortcuts (1W · 1M · 3M · 6M · 1Y · Max), a chart that glides
+  smoothly between ranges, and every log below: weigh-ins are editable/deletable and
+  calorie days open in the Diary or can be cleared — each action asks for confirmation.
+- **Backup, restore & import** (Settings → Backup, Restore & Import)
+  - *Backup everything* writes one JSON file with your profile, targets, diary, drinks,
+    shakes, weigh-ins, supplements, meal plans, meal prep, workouts and settings.
+  - *Restore* lets you pick sections and choose **Merge** (keep existing rows) or
+    **Replace**.
+  - *Spreadsheet export* of the weight log and food diary as CSV.
+  - *Import from other apps*: weight-history CSVs and food-diary CSVs (MyFitnessPal,
+    Cronometer, Libra, Withings, … — columns are detected by name, dates and units are
+    handled with overrides for ambiguous day/month order and lb/kg), plus a Health
+    Connect import that pulls nutrition, hydration and weigh-in records written by any
+    app and skips anything you already have.
+- **Database upgrade** — schema v6 adds the one-per-day weigh-in index.
+
 
 - **Body measurements now really save** — fixed the locale bug that silently
   reverted edited height/weight/neck/waist/hip/body-fat values (fields were

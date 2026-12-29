@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "foods")
@@ -162,7 +163,13 @@ data class SupplementLogEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "weight_logs")
+// v1.3.0: one weigh-in per calendar day. The unique index backs the app-level rule
+// "edit or delete an existing entry instead of adding a second one for the same day",
+// so duplicate rows can no longer exist no matter which code path inserts them.
+@Entity(
+    tableName = "weight_logs",
+    indices = [Index(value = ["dateIso"], unique = true)]
+)
 data class WeightLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val dateIso: String,

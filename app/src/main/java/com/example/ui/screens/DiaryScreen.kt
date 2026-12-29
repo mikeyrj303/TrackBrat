@@ -17,14 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.LunchDining
 import androidx.compose.material.icons.rounded.NightsStay
@@ -33,6 +37,10 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,10 +81,15 @@ fun DiaryScreen(
     onUpdateEntryGrams: (DiaryEntryEntity, Float) -> Unit,
     onDeleteEntry: (Long) -> Unit,
     onSaveMealCombo: (MealType) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // v1.3.0: hoisted so tapping the Diary tab again scrolls back to the top
+    listState: LazyListState = rememberLazyListState()
 ) {
     val c = TrackBratTokens.colors
     var editingEntry by remember { mutableStateOf<DiaryEntryEntity?>(null) }
+    // v1.3.0: full year / month / day picker in the app theme
+    var showDatePicker by remember { mutableStateOf(false) }
+    val zone = remember { java.time.ZoneId.systemDefault() }
 
     // 7-day interactive strip centered around today / selected date
     val weekDays = remember(state.selectedDate) {
@@ -84,6 +98,7 @@ fun DiaryScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .widthIn(max = 680.dp),
@@ -123,6 +138,70 @@ fun DiaryScreen(
                             imageVector = Icons.Rounded.QrCodeScanner,
                             contentDescription = "Scan barcode",
                             tint = c.emerald
+                        )
+                    }
+                }
+            }
+        }
+
+        // v1.3.0: date bar — tap to pick any year / month / day, plus a "Today" shortcut
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, c.cardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .testTag("diary_date_picker_button")
+                        .clickable { showDatePicker = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = null,
+                            tint = c.emerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = state.selectedDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ExpandMore,
+                            contentDescription = "Choose date",
+                            tint = c.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                if (state.selectedDate != LocalDate.now()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = c.ctaBackground,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .testTag("diary_today_button")
+                            .clickable { onSelectDate(LocalDate.now()) }
+                    ) {
+                        Text(
+                            text = "Today",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = c.ctaContent,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                         )
                     }
                 }
@@ -256,6 +335,63 @@ fun DiaryScreen(
                 editingEntry = null
             }
         )
+    }
+
+    // v1.3.0: Material 3 date picker — the system-style year / month / day chooser,
+    // re-coloured with the app palette so it matches the frosted-glass theme
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = state.selectedDate
+                .atStartOfDay(zone)
+                .toInstant()
+                .toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { ms ->
+                            val picked = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                            onSelectDate(picked)
+                        }
+                        showDatePicker = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.ctaBackground,
+                        contentColor = c.ctaContent
+                    ),
+                    shape = RoundedCornerShape(99.dp)
+                ) { Text("Show day") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            },
+            colors = DatePickerDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                headlineContentColor = MaterialTheme.colorScheme.onBackground,
+                weekdayContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                subheadContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                navigationContentColor = MaterialTheme.colorScheme.onSurface,
+                yearContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                disabledYearContentColor = c.textMuted.copy(alpha = 0.5f),
+                currentYearContentColor = c.emerald,
+                selectedYearContentColor = c.ctaContent,
+                disabledDayContentColor = c.textMuted.copy(alpha = 0.5f),
+                selectedDayContentColor = c.ctaContent,
+                disabledSelectedDayContentColor = c.ctaContent.copy(alpha = 0.5f),
+                dayContentColor = MaterialTheme.colorScheme.onSurface,
+                todayContentColor = c.emerald,
+                todayDateBorderColor = c.emerald.copy(alpha = 0.6f),
+                dayInSelectionRangeContainerColor = c.emeraldContainer,
+                dayInSelectionRangeContentColor = MaterialTheme.colorScheme.onSurface,
+                selectedDayContainerColor = c.ctaBackground,
+                disabledSelectedDayContainerColor = c.cardElevated
+            )
+        ) {
+            DatePicker(state = pickerState, showModeToggle = true)
+        }
     }
 }
 

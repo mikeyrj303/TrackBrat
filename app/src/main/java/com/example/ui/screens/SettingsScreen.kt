@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Verified
@@ -48,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,12 +87,19 @@ fun SettingsScreen(
     onSaveGoals: (UserGoals) -> Unit,
     onSetAppTheme: (themeId: String, accent: Int?, accent2: Int?, accent3: Int?) -> Unit = { _, _, _, _ -> },
     onOpenOnboardingCalculator: () -> Unit,
-    // v1.2.1: Settings weight edits now also land in the weight log so the Today
-    // bodyweight card & Trends charts (which read the log, not DataStore) see them
-    onLogWeight: (Float) -> Unit = {},
+    // v1.3.0: body profile has its own Edit → Save flow; only changed values are passed on
+    onSaveBodyProfile: (UserGoals, weightChanged: Boolean, changeCount: Int) -> Unit = { _, _, _ -> },
     onRequestHcPermissions: () -> Unit,
     onSyncHcNow: () -> Unit,
     onOpenHcSettings: () -> Unit,
+    // v1.3.0: backup / restore / import
+    onExportBackup: () -> Unit = {},
+    onExportWeightCsv: () -> Unit = {},
+    onExportDiaryCsv: () -> Unit = {},
+    onRestoreBackup: () -> Unit = {},
+    onImportWeightCsv: () -> Unit = {},
+    onImportDiaryCsv: () -> Unit = {},
+    onImportHealthConnect: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -119,6 +129,7 @@ fun SettingsScreen(
     var fitnessGoal by remember(goals.fitnessGoal) { mutableStateOf(FitnessGoal.fromName(goals.fitnessGoal)) }
     var autoAdjustWeight by remember(goals.autoAdjustDailyFromWeight) { mutableStateOf(goals.autoAdjustDailyFromWeight) }
 
+
     // Editable daily target fields
     var kcal by remember(goals.dailyKcalGoal) { mutableStateOf(goals.dailyKcalGoal.toString()) }
     var protein by remember(goals.proteinGoalG) { mutableStateOf(goals.proteinGoalG.toString()) }
@@ -129,6 +140,10 @@ fun SettingsScreen(
     var sodium by remember(goals.sodiumGoalMg) { mutableStateOf(goals.sodiumGoalMg.toString()) }
     var scoopProtein by remember(goals.defaultScoopProteinG) { mutableStateOf(goals.defaultScoopProteinG.toInt().toString()) }
     var targetWeight by remember(goals.targetWeightKg) { mutableStateOf(fmt1(goals.targetWeightKg)) }
+
+    // v1.3.0: the body profile is read-only until "Edit" is pressed; the draft fields
+    // below are only wired to inputs while editing, and only the changed values are saved.
+    var editMode by rememberSaveable { mutableStateOf(false) }
 
     var includeBurn by remember(goals.includeWorkoutBurnInBudget) { mutableStateOf(goals.includeWorkoutBurnInBudget) }
     var autoSyncHc by remember(goals.autoSyncHealthConnect) { mutableStateOf(goals.autoSyncHealthConnect) }
@@ -141,6 +156,22 @@ fun SettingsScreen(
     var useMetric by remember(goals.useMetricUnits) { mutableStateOf(goals.useMetricUnits) }
     // v1.2.1: validation feedback for the Save button (bad input used to be silent)
     var weightSaveError by remember { mutableStateOf<String?>(null) }
+    // v1.3.0: Cancel restores every draft field from the saved profile
+    fun resetBodyDraft() {
+        sex = BiologicalSex.fromName(goals.sex)
+        age = goals.age.toString()
+        heightCm = fmt1(goals.heightCm)
+        weightKg = fmt1(goals.weightKg)
+        neckCm = fmt1(goals.neckCm)
+        waistCm = fmt1(goals.waistCm)
+        hipCm = fmt1(goals.hipCm)
+        useManualBf = goals.useManualBodyFat
+        bodyFatPct = fmt1(goals.bodyFatPct)
+        activity = ActivityLevel.fromName(goals.activityLevel)
+        fitnessGoal = FitnessGoal.fromName(goals.fitnessGoal)
+        autoAdjustWeight = goals.autoAdjustDailyFromWeight
+        weightSaveError = null
+    }
     var showSuppStock by remember(goals.showSupplementStockCounter) { mutableStateOf(goals.showSupplementStockCounter) }
     var showTopSummary by remember(goals.showTopNutritionSummary) { mutableStateOf(goals.showTopNutritionSummary) }
     var showWeekStrip by remember(goals.showWeekDayStrip) { mutableStateOf(goals.showWeekDayStrip) }
@@ -179,12 +210,13 @@ fun SettingsScreen(
         sodium = t.sodiumLimitMg.toString()
     }
 
-    // v1.2: LIVE recalculation — as soon as any body value changes (sex, age,
-    // height, weight, measurements, activity, goal, manual BF) the daily
-    // requirement fields update instantly so the user sees the catered result
-    // before saving. Hand-edited targets stay untouched until the next body
-    // change; bodyFatPct is an OUTPUT here (auto Navy formula), not a trigger.
+    // v1.2: LIVE recalculation — while editing, as soon as any body value changes (sex, age,
+    // height, weight, measurements, activity, goal, manual BF) the daily requirement fields
+    // update instantly so the user sees the catered result before saving. Hand-edited
+    // targets stay untouched until the next body change; bodyFatPct is an OUTPUT here
+    // (auto Navy formula), not a trigger.
     LaunchedEffect(sex, age, heightCm, weightKg, neckCm, waistCm, hipCm, useManualBf, activity, fitnessGoal) {
+        if (!editMode) return@LaunchedEffect
         val h = parseNumberOrNull(heightCm) ?: goals.heightCm
         val w = parseNumberOrNull(weightKg) ?: goals.weightKg
         val a = age.toIntOrNull() ?: goals.age
@@ -242,32 +274,124 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        // v1.3.0: one explicit Edit toggle. Nothing in this card is clickable
+                        // until it is pressed; Cancel drops the draft, Save applies only the
+                        // values that actually changed (listed under "Changes").
+                        val changes = bodyProfileChanges(goals, sex, age, heightCm, weightKg, neckCm, waistCm, hipCm, useManualBf, bodyFatPct, activity, fitnessGoal, autoAdjustWeight)
+                        val weightInvalid = (parseNumberOrNull(weightKg) ?: 0f) <= 0f
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "BODY PROFILE & CALCULATOR",
+                                "BODY PROFILE",
                                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
-                            IconButton(onClick = onOpenOnboardingCalculator) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Calculate,
-                                    contentDescription = "Open full setup calculator",
-                                    tint = c.protein
+                            if (!editMode) {
+                                GlassPillButton(
+                                    text = "Edit",
+                                    icon = Icons.Rounded.Edit,
+                                    filled = true,
+                                    onClick = { editMode = true },
+                                    modifier = Modifier.testTag("body_profile_edit_button")
                                 )
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    GlassPillButton(
+                                        text = "Cancel",
+                                        icon = Icons.Rounded.Close,
+                                        onClick = {
+                                            resetBodyDraft()
+                                            editMode = false
+                                        },
+                                        modifier = Modifier.testTag("body_profile_cancel_button")
+                                    )
+                                    GlassPillButton(
+                                        text = if (changes.isEmpty()) "Save" else "Save ${changes.size} change${if (changes.size == 1) "" else "s"}",
+                                        icon = Icons.Rounded.Check,
+                                        filled = true,
+                                        enabled = !weightInvalid,
+                                        onClick = {
+                                            weightSaveError = null
+                                            onSaveBodyProfile(
+                                                goals.copy(
+                                                    sex = sex.name,
+                                                    age = age.toIntOrNull() ?: goals.age,
+                                                    heightCm = parseNumberOrNull(heightCm) ?: goals.heightCm,
+                                                    weightKg = parseNumberOrNull(weightKg) ?: goals.weightKg,
+                                                    neckCm = parseNumberOrNull(neckCm) ?: goals.neckCm,
+                                                    waistCm = parseNumberOrNull(waistCm) ?: goals.waistCm,
+                                                    hipCm = parseNumberOrNull(hipCm) ?: goals.hipCm,
+                                                    bodyFatPct = parseNumberOrNull(bodyFatPct) ?: goals.bodyFatPct,
+                                                    useManualBodyFat = useManualBf,
+                                                    activityLevel = activity.name,
+                                                    fitnessGoal = fitnessGoal.name,
+                                                    autoAdjustDailyFromWeight = autoAdjustWeight
+                                                ),
+                                                changes.any { it.label == "Weight" },
+                                                changes.size
+                                            )
+                                            editMode = false
+                                        },
+                                        modifier = Modifier.testTag("body_profile_save_button")
+                                    )
+                                }
                             }
                         }
 
+                        if (editMode && changes.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = c.emerald.copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, c.emerald.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "CHANGES",
+                                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                                        color = c.emerald
+                                    )
+                                    changes.forEach { ch ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = ch.label,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                                modifier = Modifier.width(110.dp)
+                                            )
+                                            Text(
+                                                text = "${ch.from} → ${ch.to}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (editMode) {
+                            Text(
+                                text = "No changes yet — edit any value below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textMuted,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+
+                        // sex: selectable chips while editing, static pills otherwise
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BiologicalSex.entries.forEach { s ->
-                                // v1.2 fix: explicit chip colors so unselected chips never
-                                // render white-on-white on older OEM themes
                                 FilterChip(
                                     selected = sex == s,
                                     onClick = { sex = s },
+                                    enabled = editMode,
                                     label = { Text(s.label) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = c.ctaBackground,
@@ -282,57 +406,97 @@ fun SettingsScreen(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(age, { age = it.filter(Char::isDigit) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(heightCm, { heightCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Height cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(weightKg, { weightKg = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Weight kg") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                        }
-
-                        ToggleRow(
-                            title = "Enter Body Fat % manually",
-                            subtitle = "Off = US Navy circumference formula",
-                            checked = useManualBf,
-                            onCheckedChange = { useManualBf = it }
-                        )
-
-                        if (useManualBf) {
-                            OutlinedTextField(
-                                value = bodyFatPct,
-                                onValueChange = { bodyFatPct = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-                                label = { Text("Body Fat (%)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        if (editMode) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(age, { age = it.filter(Char::isDigit) }, label = { Text("Age") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(heightCm, { heightCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Height cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(
+                                    weightKg,
+                                    { weightKg = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                                    label = { Text("Weight kg") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    isError = weightInvalid,
+                                    supportingText = if (weightInvalid) {
+                                        { Text("Enter a number greater than 0") }
+                                    } else null,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(neckCm, { neckCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Neck cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                                OutlinedTextField(waistCm, { waistCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Waist cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                                if (sex == BiologicalSex.FEMALE) {
-                                    OutlinedTextField(hipCm, { hipCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Hip cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                ReadOnlyField("Age", "${goals.age}", Modifier.weight(1f))
+                                ReadOnlyField("Height", "${fmt1(goals.heightCm)} cm", Modifier.weight(1f))
+                                ReadOnlyField("Weight", "${fmt1(goals.weightKg)} kg", Modifier.weight(1f))
+                            }
+                            Text(
+                                text = "Weight follows your latest weigh-in — log or sync one and this value updates automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textMuted,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+
+                        if (editMode) {
+                            ToggleRow(
+                                title = "Enter Body Fat % manually",
+                                subtitle = "Off = US Navy circumference formula",
+                                checked = useManualBf,
+                                onCheckedChange = { useManualBf = it }
+                            )
+                            if (useManualBf) {
+                                OutlinedTextField(
+                                    value = bodyFatPct,
+                                    onValueChange = { bodyFatPct = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                                    label = { Text("Body Fat (%)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(neckCm, { neckCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Neck cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(waistCm, { waistCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Waist cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                    if (sex == BiologicalSex.FEMALE) {
+                                        OutlinedTextField(hipCm, { hipCm = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, label = { Text("Hip cm") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            ReadOnlyRow(
+                                "Body fat",
+                                if (goals.useManualBodyFat) "Manual • ${fmt1(goals.bodyFatPct)}%" else "Navy formula • ${fmt1(goals.bodyFatPct)}%"
+                            )
+                            if (!goals.useManualBodyFat) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ReadOnlyField("Neck", "${fmt1(goals.neckCm)} cm", Modifier.weight(1f))
+                                    ReadOnlyField("Waist", "${fmt1(goals.waistCm)} cm", Modifier.weight(1f))
+                                    if (sex == BiologicalSex.FEMALE) {
+                                        ReadOnlyField("Hip", "${fmt1(goals.hipCm)} cm", Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
 
+                        // activity + goal
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ActivityLevel.entries.forEach { lvl ->
-                                // v1.2.1 fix: explicit chip colors (same as the sex chips above)
-                                // so unselected chips never render white-on-white on light/OEM themes
                                 FilterChip(
                                     selected = activity == lvl,
                                     onClick = { activity = lvl },
+                                    enabled = editMode,
                                     label = { Text(lvl.label) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = c.ctaBackground,
-                                    selectedLabelColor = c.ctaContent,
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
+                                        selectedContainerColor = c.ctaBackground,
+                                        selectedLabelColor = c.ctaContent,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                             }
                         }
@@ -341,45 +505,57 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FitnessGoal.entries.forEach { g ->
-                                // v1.2.1 fix: explicit chip colors (same as the sex chips above)
                                 FilterChip(
                                     selected = fitnessGoal == g,
                                     onClick = { fitnessGoal = g },
+                                    enabled = editMode,
                                     label = { Text(g.label) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = c.ctaBackground,
-                                    selectedLabelColor = c.ctaContent,
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
+                                        selectedContainerColor = c.ctaBackground,
+                                        selectedLabelColor = c.ctaContent,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                             }
                         }
 
-                        OutlinedButton(
-                            onClick = { applyCalculatedTargets() },
-                            shape = RoundedCornerShape(99.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("recalculate_targets_button")
-                        ) {
-                            Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Recalculate Calories & Protein")
+                        if (editMode) {
+                            OutlinedButton(
+                                onClick = { applyCalculatedTargets() },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("recalculate_targets_button")
+                            ) {
+                                Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Recalculate Calories & Protein")
+                            }
+                            ToggleRow(
+                                title = "Auto-update daily targets from weigh-ins",
+                                subtitle = "Adjusts targets whenever a new weight is logged or synced from Health Connect",
+                                checked = autoAdjustWeight,
+                                onCheckedChange = { autoAdjustWeight = it }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = onOpenOnboardingCalculator) {
+                                    Icon(Icons.Rounded.Calculate, contentDescription = null, tint = c.protein, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Open full setup wizard", color = c.protein, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
+                        } else {
+                            ReadOnlyRow("Auto-update targets from weigh-ins", if (goals.autoAdjustDailyFromWeight) "On" else "Off")
                         }
-
-                        ToggleRow(
-                            title = "Auto-update daily from weight logs",
-                            subtitle = "Adjusts targets whenever a new weight is logged or synced from Health Connect",
-                            checked = autoAdjustWeight,
-                            onCheckedChange = { autoAdjustWeight = it }
-                        )
                     }
                 }
             }
-
             // v1.2: THEME picker card — frosted-glass preview tiles, tap to apply
             item {
                 Surface(
@@ -569,8 +745,15 @@ fun SettingsScreen(
                                 Text("Open Health Connect Settings")
                             }
                         }
-                        ToggleRow("Add workout burn to budget", "Increases daily target by HC active burn", includeBurn) { includeBurn = it }
-                        ToggleRow("Auto-sync logs with Health Connect", "Writes food, water & weight automatically", autoSyncHc) { autoSyncHc = it }
+                        // v1.3.0: these two switches apply immediately (no Save needed)
+                        ToggleRow("Add workout burn to budget", "Increases daily target by HC active burn", includeBurn) {
+                            includeBurn = it
+                            onSaveGoals(goals.copy(includeWorkoutBurnInBudget = it))
+                        }
+                        ToggleRow("Auto-sync logs with Health Connect", "Writes food, water & weight automatically", autoSyncHc) {
+                            autoSyncHc = it
+                            onSaveGoals(goals.copy(autoSyncHealthConnect = it))
+                        }
                     }
                 }
             }
@@ -646,40 +829,13 @@ fun SettingsScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
+                        // v1.3.0: body values live in their own Edit → Save flow above, so this
+                        // button only persists targets, preferences and the theme — it can no
+                        // longer write a stale body weight back or log a weigh-in.
                         Button(
                             onClick = {
-                                // v1.2.1: validate the body fields instead of the old
-                                // silent `?: goals.x` fallbacks that made bad input look
-                                // saved while quietly writing the old value back.
-                                val parsedW = parseNumberOrNull(weightKg)
-                                val invalidFields = listOf(
-                                    "Height" to parseNumberOrNull(heightCm),
-                                    "Weight" to parsedW,
-                                    "Neck" to parseNumberOrNull(neckCm),
-                                    "Waist" to parseNumberOrNull(waistCm),
-                                    "Hip" to parseNumberOrNull(hipCm)
-                                ).filter { it.first != "Hip" || sex == BiologicalSex.FEMALE }
-                                    .filter { it.second == null || (it.second ?: 0f) <= 0f }
-                                    .map { it.first }
-                                if (invalidFields.isNotEmpty()) {
-                                    weightSaveError = "Check: ${invalidFields.joinToString()} — needs a number > 0"
-                                    return@Button
-                                }
-                                weightSaveError = null
                                 onSaveGoals(
                                     goals.copy(
-                                        sex = sex.name,
-                                        age = age.toIntOrNull() ?: goals.age,
-                                        heightCm = parseNumberOrNull(heightCm) ?: goals.heightCm,
-                                        weightKg = parsedW ?: goals.weightKg,
-                                        neckCm = parseNumberOrNull(neckCm) ?: goals.neckCm,
-                                        waistCm = parseNumberOrNull(waistCm) ?: goals.waistCm,
-                                        hipCm = parseNumberOrNull(hipCm) ?: goals.hipCm,
-                                        bodyFatPct = parseNumberOrNull(bodyFatPct) ?: goals.bodyFatPct,
-                                        useManualBodyFat = useManualBf,
-                                        activityLevel = activity.name,
-                                        fitnessGoal = fitnessGoal.name,
-                                        autoAdjustDailyFromWeight = autoAdjustWeight,
                                         dailyKcalGoal = kcal.toIntOrNull() ?: goals.dailyKcalGoal,
                                         proteinGoalG = protein.toIntOrNull() ?: goals.proteinGoalG,
                                         carbsGoalG = carbs.toIntOrNull() ?: goals.carbsGoalG,
@@ -714,13 +870,6 @@ fun SettingsScreen(
                                         showTrendCharts = showTrendCharts
                                     )
                                 )
-                                // v1.2.1: weight edits made here are also written to the
-                                // weight log — the Today BODYWEIGHT card and Trends read
-                                // the log, not DataStore, so without this a Settings edit
-                                // looked like it "never saved".
-                                parsedW?.let { w ->
-                                    if (kotlin.math.abs(w - goals.weightKg) >= 0.05f) onLogWeight(w)
-                                }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = c.ctaBackground, contentColor = c.ctaContent),
                             shape = RoundedCornerShape(99.dp),
@@ -729,10 +878,24 @@ fun SettingsScreen(
                                 .height(52.dp)
                                 .testTag("save_goals_button")
                         ) {
-                            Text("Save Everything (Body, Targets, Theme)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                            Text("Save Targets & Preferences", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                         }
-                    }
                 }
+                    }
+            }
+
+            // v1.3.0: backup / restore / import
+            item {
+                BackupRestoreCard(
+                    hcConnected = hcStatus.isConnected,
+                    onExportBackup = onExportBackup,
+                    onExportWeightCsv = onExportWeightCsv,
+                    onExportDiaryCsv = onExportDiaryCsv,
+                    onRestoreBackup = onRestoreBackup,
+                    onImportWeightCsv = onImportWeightCsv,
+                    onImportDiaryCsv = onImportDiaryCsv,
+                    onImportHealthConnect = onImportHealthConnect
+                )
             }
 
             // v1.1: App Updates card — checks GitHub for a newer release, downloads the
@@ -1020,4 +1183,130 @@ private fun themePreviewAccent(theme: AppTheme): AccentTriple = when (theme) {
     AppTheme.CB_DEUTAN -> AccentTriple(0xFF00A0D8.toInt(), 0xFFF0A46B.toInt(), 0xFF9DA7D8.toInt())
     AppTheme.CB_TRITAN -> AccentTriple(0xFF00728F.toInt(), 0xFFB98C69.toInt(), 0xFFC9C9B2.toInt())
     AppTheme.CUSTOM -> AccentTriple(0xFF6DA8D2.toInt(), 0xFFD1926A.toInt(), 0xFF93AE76.toInt())
+}
+
+
+// ---------------------------------------------------------------------------
+// v1.3.0: body-profile edit mode helpers
+// ---------------------------------------------------------------------------
+
+data class FieldChange(val label: String, val from: String, val to: String)
+
+/** Only the values that differ from the saved profile are reported (and later saved). */
+fun bodyProfileChanges(
+    goals: UserGoals,
+    sex: BiologicalSex,
+    age: String,
+    heightCm: String,
+    weightKg: String,
+    neckCm: String,
+    waistCm: String,
+    hipCm: String,
+    useManualBf: Boolean,
+    bodyFatPct: String,
+    activity: ActivityLevel,
+    fitnessGoal: FitnessGoal,
+    autoAdjust: Boolean
+): List<FieldChange> {
+    fun num(s: String) = s.trim().replace(',', '.').toFloatOrNull()
+    fun differs(text: String, saved: Float): Boolean {
+        val v = num(text) ?: return false
+        return kotlin.math.abs(v - saved) >= 0.05f
+    }
+    fun f1(v: Float) = "%.1f".format(java.util.Locale.US, v)
+    fun onOff(b: Boolean) = if (b) "On" else "Off"
+    val out = mutableListOf<FieldChange>()
+    if (sex.name != goals.sex) out += FieldChange("Sex", BiologicalSex.fromName(goals.sex).label, sex.label)
+    val ageValue = age.toIntOrNull()
+    if (ageValue != null && ageValue != goals.age) out += FieldChange("Age", "${goals.age}", "$ageValue")
+    if (differs(heightCm, goals.heightCm)) out += FieldChange("Height", "${f1(goals.heightCm)} cm", "${f1(num(heightCm) ?: goals.heightCm)} cm")
+    if (differs(weightKg, goals.weightKg)) out += FieldChange("Weight", "${f1(goals.weightKg)} kg", "${f1(num(weightKg) ?: goals.weightKg)} kg")
+    if (differs(neckCm, goals.neckCm)) out += FieldChange("Neck", "${f1(goals.neckCm)} cm", "${f1(num(neckCm) ?: goals.neckCm)} cm")
+    if (differs(waistCm, goals.waistCm)) out += FieldChange("Waist", "${f1(goals.waistCm)} cm", "${f1(num(waistCm) ?: goals.waistCm)} cm")
+    if (sex == BiologicalSex.FEMALE && differs(hipCm, goals.hipCm)) out += FieldChange("Hip", "${f1(goals.hipCm)} cm", "${f1(num(hipCm) ?: goals.hipCm)} cm")
+    val manualChanged = useManualBf != goals.useManualBodyFat
+    val bfChanged = useManualBf && differs(bodyFatPct, goals.bodyFatPct)
+    if (manualChanged || bfChanged) {
+        out += FieldChange(
+            "Body fat",
+            if (goals.useManualBodyFat) "Manual ${f1(goals.bodyFatPct)}%" else "Navy formula",
+            if (!useManualBf) "Navy formula" else "Manual ${f1(num(bodyFatPct) ?: goals.bodyFatPct)}%"
+        )
+    }
+    if (activity.name != goals.activityLevel) out += FieldChange("Activity", ActivityLevel.fromName(goals.activityLevel).label, activity.label)
+    if (fitnessGoal.name != goals.fitnessGoal) out += FieldChange("Goal", FitnessGoal.fromName(goals.fitnessGoal).label, fitnessGoal.label)
+    if (autoAdjust != goals.autoAdjustDailyFromWeight) out += FieldChange("Auto-update targets", onOff(goals.autoAdjustDailyFromWeight), onOff(autoAdjust))
+    return out
+}
+
+/** Compact glass pill button (Edit / Cancel / Save) used by the body profile card. */
+@Composable
+fun GlassPillButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    filled: Boolean = false,
+    enabled: Boolean = true
+) {
+    val c = TrackBratTokens.colors
+    val container = if (filled) c.ctaBackground else c.glassTint
+    val content = if (filled) c.ctaContent else MaterialTheme.colorScheme.onSurface
+    Surface(
+        shape = RoundedCornerShape(99.dp),
+        color = container.copy(alpha = if (enabled) 1f else 0.45f),
+        border = BorderStroke(1.dp, if (filled) Color.Transparent else c.cardBorder),
+        modifier = modifier
+            .clip(RoundedCornerShape(99.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = content, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = content
+            )
+        }
+    }
+}
+
+/** Read-only value tile shown while the body profile is not being edited. */
+@Composable
+private fun ReadOnlyField(label: String, value: String, modifier: Modifier = Modifier) {
+    val c = TrackBratTokens.colors
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, c.cardBorderSubtle),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                value,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReadOnlyRow(title: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground)
+        Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

@@ -22,4 +22,5 @@ my-upload-key.jks
 *.jks
 !debug.keystore
 .aistudio/
-debug.keystore
+# debug.keystore is intentionally tracked (see !debug.keystore above) so debug builds
+# from any machine share one signature and can update each other in place.
